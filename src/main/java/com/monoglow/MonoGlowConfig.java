@@ -43,6 +43,17 @@ public boolean showEmptyHand = false;
     public int glowIntensity = 75;
 
     public int animationMode = 0;
+    // Storm Clouds
+
+public boolean stormClouds = true;
+
+public boolean cloudLightning = true;
+
+public int cloudDensity = 85;
+
+public int cloudSpeed = 35;
+
+public int cloudQuality = 1;
 
     public static final String[] MODES = {
             "Rotating Wave",
