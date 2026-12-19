@@ -6,7 +6,9 @@ import net.fabricmc.api.ClientModInitializer;
 
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 
 import net.minecraft.client.KeyMapping;
@@ -25,15 +27,13 @@ public class MonoGlowClient implements ClientModInitializer {
             "monoglow";
 
     public static final Logger LOGGER =
-            LoggerFactory.getLogger(
-                    "MonoGlow"
-            );
+            LoggerFactory.getLogger("MonoGlow");
 
     public static KeyMapping OPEN_SETTINGS;
 
-    private static boolean firstJoin = true;
-
     private static boolean openRequested = false;
+
+    private static boolean firstJoin = true;
 
     private static int joinTicks = 0;
 
@@ -41,19 +41,7 @@ public class MonoGlowClient implements ClientModInitializer {
     public void onInitializeClient() {
 
         LOGGER.info(
-                "================================"
-        );
-
-        LOGGER.info(
-                "MonoGlow CLIENT STARTED"
-        );
-
-        LOGGER.info(
-                "Storm Clouds Edition"
-        );
-
-        LOGGER.info(
-                "================================"
+                "Starting MonoGlow..."
         );
 
         MonoGlowConfig.load();
@@ -69,100 +57,79 @@ public class MonoGlowClient implements ClientModInitializer {
         );
 
         LOGGER.info(
-                "MonoGlow initialization complete."
+                "MonoGlow client initialized."
         );
     }
 
-    // =====================================
-    // KEYBIND
-    // =====================================
-
-    private void registerKeybind() {
+    private static void registerKeybind() {
 
         OPEN_SETTINGS =
                 KeyBindingHelper.registerKeyBinding(
 
                         new KeyMapping(
-
                                 "key.monoglow.settings",
-
                                 InputConstants.Type.KEYSYM,
-
                                 GLFW.GLFW_KEY_C,
-
                                 KeyMapping.Category.MISC
                         )
                 );
-
-        LOGGER.info(
-                "MonoGlow C keybind registered."
-        );
     }
 
-    // =====================================
-    // MONOGLOW COMMANDS
-    // =====================================
-
-    private void registerCommands() {
+    private static void registerCommands() {
 
         ClientCommandRegistrationCallback.EVENT.register(
                 (dispatcher, registryAccess) -> {
 
-                    dispatcher.register(
+                    var root =
+                            ClientCommandManager.literal(
+                                    "monoglow"
+                            );
 
+                    root.executes(context -> {
+
+                        openRequested = true;
+
+                        return 1;
+                    });
+
+                    root.then(
                             ClientCommandManager
-                                    .literal("monoglow")
+                                    .literal("reset")
 
                                     .executes(context -> {
 
-                                        openRequested = true;
+                                        MonoGlowConfig.reset();
+
+                                        context.getSource().sendFeedback(
+                                                Component.literal(
+                                                        "MonoGlow settings reset."
+                                                )
+                                        );
 
                                         return 1;
                                     })
-
-                                    .then(
-                                            ClientCommandManager
-                                                    .literal("reset")
-
-                                                    .executes(context -> {
-
-                                                        MonoGlowConfig.reset();
-
-                                                        context.getSource()
-                                                                .sendFeedback(
-                                                                        Component.literal(
-                                                                                "§f§lMONOGLOW §8» §7Settings reset."
-                                                                        )
-                                                                );
-
-                                                        return 1;
-                                                    })
-                                    )
-
-                                    .then(
-                                            ClientCommandManager
-                                                    .literal("status")
-
-                                                    .executes(context -> {
-
-                                                        context.getSource()
-                                                                .sendFeedback(
-                                                                        Component.literal(
-                                                                                "§f§lMONOGLOW §8» §aLoaded"
-                                                                        )
-                                                                );
-
-                                                        return 1;
-                                                    })
-                                    )
                     );
+
+                    root.then(
+                            ClientCommandManager
+                                    .literal("status")
+
+                                    .executes(context -> {
+
+                                        context.getSource().sendFeedback(
+                                                Component.literal(
+                                                        "MonoGlow is loaded."
+                                                )
+                                        );
+
+                                        return 1;
+                                    })
+                    );
+
+                    dispatcher.register(root);
                 }
         );
     }
-
-    // =====================================
-    // CLIENT TICK
-    // =====================================
 
     private static void onClientTick(
             Minecraft client
@@ -184,12 +151,7 @@ public class MonoGlowClient implements ClientModInitializer {
             }
         }
 
-        // =================================
-        // FIRST WORLD JOIN
-        // =================================
-
-        if (firstJoin &&
-                client.screen == null) {
+        if (firstJoin && client.screen == null) {
 
             joinTicks++;
 
@@ -199,33 +161,25 @@ public class MonoGlowClient implements ClientModInitializer {
 
                 client.gui.getChat().addMessage(
                         Component.literal(
-                                "§f§lMONOGLOW §8» §aLoaded successfully!"
+                                "§f§lMONOGLOW §7» §aLoaded!"
                         )
                 );
 
                 client.gui.getChat().addMessage(
                         Component.literal(
-                                "§7Press §fC §7or type §f/monoglow"
+                                "§7Settings: §fC §7or §f/monoglow"
                         )
                 );
 
                 client.gui.getChat().addMessage(
                         Component.literal(
-                                "§7Cloud settings: §f/stormclouds status"
+                                "§7Clouds: §f/stormclouds status"
                         )
                 );
 
                 openRequested = true;
-
-                LOGGER.info(
-                        "MonoGlow first world join detected."
-                );
             }
         }
-
-        // =================================
-        // OPEN SETTINGS
-        // =================================
 
         if (openRequested &&
                 client.screen == null) {
