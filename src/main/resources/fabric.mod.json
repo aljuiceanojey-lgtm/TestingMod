@@ -3,15 +3,12 @@
   "id": "monoglow",
   "version": "${version}",
   "name": "MonoGlow",
-  "description": "Premium monochrome held-item outlines, animated glow and customizable hand visibility.",
+  "description": "Monochrome first-person item effects and hand customization.",
   "authors": [
     "Aljuice"
   ],
-  "contact": {
-    "sources": "https://github.com/aljuiceanojey-lgtm/TestingMod"
-  },
-  "license": "All-Rights-Reserved",
   "environment": "client",
+  "license": "All-Rights-Reserved",
   "entrypoints": {
     "client": [
       "com.monoglow.MonoGlowClient"
