@@ -4,10 +4,14 @@ import com.mojang.blaze3d.platform.InputConstants;
 
 import net.fabricmc.api.ClientModInitializer;
 
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 
 import org.lwjgl.glfw.GLFW;
 
@@ -23,12 +27,31 @@ public class MonoGlowClient implements ClientModInitializer {
 
     public static KeyMapping OPEN_SETTINGS;
 
+    private static boolean firstJoin = true;
+    private static boolean openRequested = false;
+
+    private static int joinTicks = 0;
+
     @Override
     public void onInitializeClient() {
 
-        LOGGER.info("Initializing MonoGlow...");
+        LOGGER.info("================================");
+        LOGGER.info("MonoGlow v1.1.0 CLIENT STARTED");
+        LOGGER.info("================================");
 
         MonoGlowConfig.load();
+
+        registerKeybind();
+        registerCommands();
+
+        ClientTickEvents.END_CLIENT_TICK.register(
+                MonoGlowClient::onClientTick
+        );
+
+        LOGGER.info("MonoGlow initialization complete.");
+    }
+
+    private void registerKeybind() {
 
         OPEN_SETTINGS = KeyBindingHelper.registerKeyBinding(
                 new KeyMapping(
@@ -39,16 +62,105 @@ public class MonoGlowClient implements ClientModInitializer {
                 )
         );
 
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+        LOGGER.info("MonoGlow C keybind registered.");
+    }
 
-            while (OPEN_SETTINGS.consumeClick()) {
+    private void registerCommands() {
 
-                if (client.player != null && client.screen == null) {
-                    client.setScreen(new MonoGlowScreen());
+        ClientCommandRegistrationCallback.EVENT.register(
+                (dispatcher, registryAccess) -> {
+
+                    dispatcher.register(
+                            ClientCommandManager.literal("monoglow")
+                                    .executes(context -> {
+
+                                        openRequested = true;
+
+                                        return 1;
+                                    })
+
+                                    .then(
+                                            ClientCommandManager.literal("reset")
+                                                    .executes(context -> {
+
+                                                        MonoGlowConfig.reset();
+
+                                                        context.getSource()
+                                                                .sendFeedback(
+                                                                        Component.literal(
+                                                                                "MonoGlow settings reset."
+                                                                        )
+                                                                );
+
+                                                        return 1;
+                                                    })
+                                    )
+
+                                    .then(
+                                            ClientCommandManager.literal("status")
+                                                    .executes(context -> {
+
+                                                        context.getSource()
+                                                                .sendFeedback(
+                                                                        Component.literal(
+                                                                                "MonoGlow v1.1.0 - Loaded"
+                                                                        )
+                                                                );
+
+                                                        return 1;
+                                                    })
+                                    )
+                    );
                 }
-            }
-        });
+        );
+    }
 
-        LOGGER.info("MonoGlow initialized.");
+    private static void onClientTick(Minecraft client) {
+
+        if (client.player == null || client.level == null) {
+
+            joinTicks = 0;
+            return;
+        }
+
+        while (OPEN_SETTINGS.consumeClick()) {
+
+            if (client.screen == null) {
+                openRequested = true;
+            }
+        }
+
+        if (firstJoin && client.screen == null) {
+
+            joinTicks++;
+
+            if (joinTicks >= 60) {
+
+                firstJoin = false;
+
+                client.gui.getChat().addMessage(
+                        Component.literal(
+                                "§f§lMONOGLOW §7» §aLoaded successfully!"
+                        )
+                );
+
+                client.gui.getChat().addMessage(
+                        Component.literal(
+                                "§7Press §fC §7or type §f/monoglow"
+                        )
+                );
+
+                openRequested = true;
+
+                LOGGER.info("MonoGlow first world join detected.");
+            }
+        }
+
+        if (openRequested && client.screen == null) {
+
+            openRequested = false;
+
+            client.setScreen(new MonoGlowScreen());
+        }
     }
 }
