@@ -13,13 +13,24 @@ public final class MonoGlowShader {
 
     public MonoGlowShader() throws IOException {
 
-        String vertexSource = readShader(
-                "item_outline.vsh"
-        );
+    this(
+            "item_outline.vsh",
+            "item_outline.fsh"
+    );
+}
 
-        String fragmentSource = readShader(
-                "item_outline.fsh"
-        );
+public MonoGlowShader(
+        String vertexFile,
+        String fragmentFile
+) throws IOException {
+
+    String vertexSource = readShader(
+            vertexFile
+    );
+
+    String fragmentSource = readShader(
+            fragmentFile
+    );
 
         int vertex = compile(
                 GL_VERTEX_SHADER,
