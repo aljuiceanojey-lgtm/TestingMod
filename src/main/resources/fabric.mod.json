@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "monoglow",
+  "version": "${version}",
+  "name": "MonoGlow",
+  "description": "Premium monochrome held-item outlines, animated glow and customizable hand visibility.",
+  "authors": [
+    "Aljuice"
+  ],
+  "contact": {
+    "sources": "https://github.com/aljuiceanojey-lgtm/TestingMod"
+  },
+  "license": "All-Rights-Reserved",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.monoglow.MonoGlowClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.18.4",
+    "minecraft": "1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
