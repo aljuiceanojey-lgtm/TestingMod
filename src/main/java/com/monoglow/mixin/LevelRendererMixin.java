@@ -17,10 +17,10 @@ public abstract class LevelRendererMixin {
     @Inject(
             method = "renderLevel",
             at = @At("RETURN"),
-            require = 1
+            require = 0
     )
     private void monoglow$renderStormClouds(
-            CallbackInfo ci
+            CallbackInfo callbackInfo
     ) {
 
         StormCloudRenderer.render();
