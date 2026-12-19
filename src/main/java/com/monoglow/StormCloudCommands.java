@@ -15,327 +15,231 @@ public final class StormCloudCommands {
     public static void register() {
 
         ClientCommandRegistrationCallback.EVENT.register(
-                (dispatcher, registryAccess) -> {
+            (dispatcher, registryAccess) -> {
 
-                    var root =
-                            ClientCommandManager.literal(
-                                    "stormclouds"
+                var root = ClientCommandManager.literal("stormclouds");
+
+                // Toggle storm clouds
+
+                root.executes(context -> {
+
+                    MonoGlowConfig c = MonoGlowConfig.INSTANCE;
+
+                    c.stormClouds = !c.stormClouds;
+
+                    MonoGlowConfig.save();
+
+                    String state = c.stormClouds
+                            ? "ON"
+                            : "OFF";
+
+                    context.getSource().sendFeedback(
+                        Component.literal(
+                            "Storm Clouds: " + state
+                        )
+                    );
+
+                    return 1;
+                });
+
+                // Toggle lightning
+
+                root.then(
+                    ClientCommandManager.literal("lightning")
+                        .executes(context -> {
+
+                            MonoGlowConfig c = MonoGlowConfig.INSTANCE;
+
+                            c.cloudLightning = !c.cloudLightning;
+
+                            MonoGlowConfig.save();
+
+                            String state = c.cloudLightning
+                                    ? "ON"
+                                    : "OFF";
+
+                            context.getSource().sendFeedback(
+                                Component.literal(
+                                    "Cloud Lightning: " + state
+                                )
                             );
 
-                    root.executes(context -> {
+                            return 1;
+                        })
+                );
 
-                        MonoGlowConfig config =
-                                MonoGlowConfig.INSTANCE;
+                // Cloud quality
 
-                        config.stormClouds =
-                                !config.stormClouds;
+                root.then(
+                    ClientCommandManager.literal("quality")
+                        .then(
+                            ClientCommandManager.argument(
+                                "value",
+                                IntegerArgumentType.integer(0, 2)
+                            ).executes(context -> {
 
-                        MonoGlowConfig.save();
+                                int value =
+                                    IntegerArgumentType.getInteger(
+                                        context,
+                                        "value"
+                                    );
 
-                        context.getSource().sendFeedback(
+                                MonoGlowConfig.INSTANCE.cloudQuality = value;
+
+                                MonoGlowConfig.save();
+
+                                String quality = switch (value) {
+
+                                    case 0 -> "Performance";
+
+                                    case 1 -> "Balanced";
+
+                                    default -> "High";
+                                };
+
+                                context.getSource().sendFeedback(
+                                    Component.literal(
+                                        "Cloud Quality: " + quality
+                                    )
+                                );
+
+                                return 1;
+                            })
+                        )
+                );
+
+                // Cloud density
+
+                root.then(
+                    ClientCommandManager.literal("density")
+                        .then(
+                            ClientCommandManager.argument(
+                                "value",
+                                IntegerArgumentType.integer(0, 100)
+                            ).executes(context -> {
+
+                                int value =
+                                    IntegerArgumentType.getInteger(
+                                        context,
+                                        "value"
+                                    );
+
+                                MonoGlowConfig.INSTANCE.cloudDensity = value;
+
+                                MonoGlowConfig.save();
+
+                                context.getSource().sendFeedback(
+                                    Component.literal(
+                                        "Cloud Density: " + value + "%"
+                                    )
+                                );
+
+                                return 1;
+                            })
+                        )
+                );
+
+                // Cloud movement speed
+
+                root.then(
+                    ClientCommandManager.literal("speed")
+                        .then(
+                            ClientCommandManager.argument(
+                                "value",
+                                IntegerArgumentType.integer(0, 100)
+                            ).executes(context -> {
+
+                                int value =
+                                    IntegerArgumentType.getInteger(
+                                        context,
+                                        "value"
+                                    );
+
+                                MonoGlowConfig.INSTANCE.cloudSpeed = value;
+
+                                MonoGlowConfig.save();
+
+                                context.getSource().sendFeedback(
+                                    Component.literal(
+                                        "Cloud Speed: " + value + "%"
+                                    )
+                                );
+
+                                return 1;
+                            })
+                        )
+                );
+
+                // Show current settings
+
+                root.then(
+                    ClientCommandManager.literal("status")
+                        .executes(context -> {
+
+                            MonoGlowConfig c = MonoGlowConfig.INSTANCE;
+
+                            String quality = switch (c.cloudQuality) {
+
+                                case 0 -> "Performance";
+
+                                case 1 -> "Balanced";
+
+                                default -> "High";
+                            };
+
+                            String message =
+                                "=== STORM CLOUDS ===\n"
+                                + "Clouds: "
+                                + (c.stormClouds ? "ON" : "OFF")
+                                + "\nLightning: "
+                                + (c.cloudLightning ? "ON" : "OFF")
+                                + "\nDensity: "
+                                + c.cloudDensity + "%"
+                                + "\nSpeed: "
+                                + c.cloudSpeed + "%"
+                                + "\nQuality: "
+                                + quality;
+
+                            context.getSource().sendFeedback(
+                                Component.literal(message)
+                            );
+
+                            return 1;
+                        })
+                );
+
+                // Reset cloud settings only
+
+                root.then(
+                    ClientCommandManager.literal("reset")
+                        .executes(context -> {
+
+                            MonoGlowConfig c = MonoGlowConfig.INSTANCE;
+
+                            c.stormClouds = true;
+
+                            c.cloudLightning = true;
+
+                            c.cloudDensity = 85;
+
+                            c.cloudSpeed = 35;
+
+                            c.cloudQuality = 1;
+
+                            MonoGlowConfig.save();
+
+                            context.getSource().sendFeedback(
                                 Component.literal(
-                                        "Storm Clouds: "
-                                                + (config.stormClouds
-                                                ? "ON"
-                                                : "OFF")
+                                    "Storm Clouds settings reset successfully."
                                 )
-                        );
+                            );
 
-                        return 1;
-                    });
+                            return 1;
+                        })
+                );
 
-                    root.then(
-                            ClientCommandManager
-                                    .literal("lightning")
-
-                                    .executes(context -> {
-
-                                        MonoGlowConfig config =
-                                                MonoGlowConfig.INSTANCE;
-
-                                        config.cloudLightning =
-                                                !config.cloudLightning;
-
-                                        MonoGlowConfig.save();
-
-                                        context.getSource().sendFeedback(
-                                                Component.literal(
-                                                        "Lightning: "
-                                                                + (config.cloudLightning
-                                                                ? "ON"
-                                                                : "OFF")
-                                                )
-                                        );
-
-                                        return 1;
-                                    })
-                    );
-
-                    root.then(
-                            ClientCommandManager
-                                    .literal("quality")
-
-                                    .then(
-                                            ClientCommandManager.argument(
-                                                    "value",
-                                                    IntegerArgumentType.integer(
-                                                            0,
-                                                            2
-                                                    )
-                                            )
-
-                                            .executes(context -> {
-
-                                                int quality =
-                                                        IntegerArgumentType.getInteger(
-                                                                context,
-                                                                "value"
-                                                        );
-
-                                                MonoGlowConfig.INSTANCE.cloudQuality =
-                                                        quality;
-
-                                                MonoGlowConfig.save();
-
-                                                String name = switch (quality) {
-
-                                                    case 0 -> "Performance";
-
-                                                    case 1 -> "Balanced";
-
-                                                    default -> "High";
-                                                };
-
-                                                context.getSource().sendFeedback(
-                                                        Component.literal(
-                                                                "Cloud Quality: "
-                                                                        + name
-                                                        )
-                                                );
-
-                                                return 1;
-                                            })
-                                    )
-                    );
-
-                    root.then(
-                            ClientCommandManager
-                                    .literal("density")
-
-                                    .then(
-                                            ClientCommandManager.argument(
-                                                    "value",
-                                                    IntegerArgumentType.integer(
-                                                            0,
-                                                            100
-                                                    )
-                                            )
-
-                                            .executes(context -> {
-
-                                                int density =
-                                                        IntegerArgumentType.getInteger(
-                                                                context,
-                                                                "value"
-                                                        );
-
-                                                MonoGlowConfig.INSTANCE.cloudDensity =
-                                                        density;
-
-                                                MonoGlowConfig.save();
-
-                                                context.getSource().sendFeedback(
-                                                        Component.literal(
-                                                                "Cloud Density: "
-                                                                        + density
-                                                                        + "%"
-                                                        )
-                                                );
-
-                                                return 1;
-                                            })
-                                    )
-                    );
-
-                    root.then(
-                            ClientCommandManager
-                                    .literal("speed")
-
-                                    .then(
-                                            ClientCommandManager.argument(
-                                                    "value",
-                                                    IntegerArgumentType.integer(
-                                                            0,
-                                                            100
-                                                    )
-                                            )
-
-                                            .executes(context -> {
-
-                                                int speed =
-                                                        IntegerArgumentType.getInteger(
-                                                                context,
-                                                                "value"
-                                                        );
-
-                                                MonoGlowConfig.INSTANCE.cloudSpeed =
-                                                        speed;
-
-                                                MonoGlowConfig.save();
-
-                                                context.getSource().sendFeedback(
-                                                        Component.literal(
-                                                                "Cloud Speed: "
-                                                                        + speed
-                                                                        + "%"
-                                                        )
-                                                );
-
-                                                return 1;
-                                            })
-                                    )
-                    );
-
-                    root.then(
-                            ClientCommandManager
-                                    .literal("status")
-
-                                    .executes(context -> {
-
-                                        MonoGlowConfig config =
-                                                MonoGlowConfig.INSTANCE;
-
-                                        String message =
-                                                "Storm Clouds Settings\n"
-                                                + "Enabled: "
-                                                + config.stormClouds
-                                                + "\nLightning: "
-                                                + config.cloudLightning
-                                                + "\nDensity: "
-                                                + config.cloudDensity
-                                                + "%"
-                                                + "\nSpeed: "
-                                                + config.cloudSpeed
-                                                + "%"
-                                                + "\nQuality: "
-                                                + config.cloudQuality;
-
-                                        context.getSource().sendFeedback(
-                                                Component.literal(
-                                                        message
-                                                )
-                                        );
-
-                                        return 1;
-                                    })
-                    );
-
-                    root.then(
-                            ClientCommandManager
-                                    .literal("reset")
-
-                                    .executes(context -> {
-
-                                        MonoGlowConfig config =
-                                                MonoGlowConfig.INSTANCE;
-
-                                        config.stormClouds = true;
-
-                                        config.cloudLightning = true;
-
-                                        config.cloudDensity = 85;
-
-                                        config.cloudSpeed = 35;
-
-                                        config.cloudQuality = 1;
-
-                                        MonoGlowConfig.save();
-
-                                        context.getSource().sendFeedback(
-                                                Component.literal(
-                                                        "Storm Clouds settings reset."
-                                                )
-                                        );
-
-                                        return 1;
-                                    })
-                    );
-
-                    dispatcher.register(root);
-                }
-        );
-    }
-}
-                                                    .literal("status")
-
-                                                    .executes(context -> {
-
-                                                        MonoGlowConfig c =
-                                                                MonoGlowConfig.INSTANCE;
-
-                                                        feedback(
-                                                                context.getSource(),
-                                                                "Storm Clouds: "
-                                                                        + status(c.stormClouds)
-                                                        );
-
-                                                        feedback(
-                                                                context.getSource(),
-                                                                "Lightning: "
-                                                                        + status(c.cloudLightning)
-                                                        );
-
-                                                        feedback(
-                                                                context.getSource(),
-                                                                "Density: §f"
-                                                                        + c.cloudDensity
-                                                                        + "%"
-                                                        );
-
-                                                        feedback(
-                                                                context.getSource(),
-                                                                "Speed: §f"
-                                                                        + c.cloudSpeed
-                                                                        + "%"
-                                                        );
-
-                                                        return feedback(
-                                                                context.getSource(),
-                                                                "Quality: §f"
-                                                                        + c.getCloudQualityName()
-                                                        );
-                                                    })
-                                    )
-
-                                    .then(
-                                            ClientCommandManager
-                                                    .literal("reset")
-
-                                                    .executes(context -> {
-
-                                                        MonoGlowConfig c =
-                                                                MonoGlowConfig.INSTANCE;
-
-                                                        c.stormClouds = true;
-
-                                                        c.cloudLightning = true;
-
-                                                        c.cloudDensity = 85;
-
-                                                        c.cloudSpeed = 35;
-
-                                                        c.cloudQuality = 1;
-
-                                                        MonoGlowConfig.save();
-
-                                                        return feedback(
-                                                                context.getSource(),
-                                                                "Cloud settings reset."
-                                                        );
-                                                    })
-                                    )
-                    );
-                }
+                dispatcher.register(root);
+            }
         );
     }
 }
