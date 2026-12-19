@@ -28,7 +28,7 @@ public class MonoGlowConfig {
     public boolean enabled = true;
 
     public boolean hideHands = true;
-    public boolean showEmptyHand = true;
+public boolean showEmptyHand = false;
 
     public boolean mainHand = true;
     public boolean offHand = true;
