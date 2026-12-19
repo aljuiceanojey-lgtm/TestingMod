@@ -7,8 +7,6 @@ import com.mojang.blaze3d.opengl.GlTexture;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.Camera;
-
 import net.minecraft.world.level.Level;
 
 import static org.lwjgl.opengl.GL11.*;
@@ -22,21 +20,18 @@ public final class StormCloudRenderer {
 
     private static MonoGlowShader shader;
 
-    private static int framebuffer;
+    private static int framebuffer = 0;
+    private static int vertexArray = 0;
+    private static int sampler = 0;
 
-    private static int vertexArray;
+    private static boolean initialized = false;
+    private static boolean failed = false;
 
-    private static int sampler;
-
-    private static boolean initialized;
-
-    private static boolean failed;
+    private static final long START_TIME =
+            System.nanoTime();
 
     private static final int[] VIEWPORT =
             new int[4];
-
-    private static final long START =
-            System.nanoTime();
 
     private StormCloudRenderer() {
     }
@@ -76,7 +71,7 @@ public final class StormCloudRenderer {
         initialized = true;
 
         MonoGlowClient.LOGGER.info(
-                "MonoGlow Storm Clouds initialized"
+                "Storm Clouds initialized successfully."
         );
     }
 
@@ -86,7 +81,7 @@ public final class StormCloudRenderer {
             return;
         }
 
-        Minecraft client =
+        Minecraft minecraft =
                 Minecraft.getInstance();
 
         MonoGlowConfig config =
@@ -96,13 +91,15 @@ public final class StormCloudRenderer {
             return;
         }
 
-        if (client.player == null ||
-                client.level == null) {
-
+        if (minecraft.player == null) {
             return;
         }
 
-        if (!client.level.dimension()
+        if (minecraft.level == null) {
+            return;
+        }
+
+        if (!minecraft.level.dimension()
                 .equals(Level.OVERWORLD)) {
 
             return;
@@ -111,12 +108,11 @@ public final class StormCloudRenderer {
         try {
 
             if (!initialized) {
-
                 initialize();
             }
 
             RenderTarget target =
-                    client.getMainRenderTarget();
+                    minecraft.getMainRenderTarget();
 
             if (!(target.getColorTexture()
                     instanceof GlTexture color)) {
@@ -130,12 +126,31 @@ public final class StormCloudRenderer {
                 return;
             }
 
+            int width = target.width;
+
+            int height = target.height;
+
+            if (width <= 0 || height <= 0) {
+                return;
+            }
+
+            float yaw =
+                    minecraft.player.getYRot();
+
+            float pitch =
+                    minecraft.player.getXRot();
+
+            float fov =
+                    minecraft.options.fov().get();
+
             draw(
-                    client,
                     color.glId(),
                     depth.glId(),
-                    target.width,
-                    target.height,
+                    width,
+                    height,
+                    yaw,
+                    pitch,
+                    fov,
                     config
             );
 
@@ -144,42 +159,39 @@ public final class StormCloudRenderer {
             failed = true;
 
             MonoGlowClient.LOGGER.error(
-                    "MonoGlow Storm Cloud renderer failed",
+                    "Storm Clouds disabled after rendering error.",
                     error
             );
         }
     }
 
     private static void draw(
-            Minecraft client,
             int colorTexture,
             int depthTexture,
             int width,
             int height,
+            float yaw,
+            float pitch,
+            float fov,
             MonoGlowConfig config
     ) {
 
-        if (width <= 0 || height <= 0) {
-
-            return;
-        }
-
-        int oldFramebuffer =
+        int previousFramebuffer =
                 glGetInteger(
                         GL_DRAW_FRAMEBUFFER_BINDING
                 );
 
-        int oldProgram =
+        int previousProgram =
                 glGetInteger(
                         GL_CURRENT_PROGRAM
                 );
 
-        int oldVao =
+        int previousVertexArray =
                 glGetInteger(
                         GL_VERTEX_ARRAY_BINDING
                 );
 
-        int oldActiveTexture =
+        int previousActiveTexture =
                 glGetInteger(
                         GL_ACTIVE_TEXTURE
                 );
@@ -189,47 +201,43 @@ public final class StormCloudRenderer {
                 VIEWPORT
         );
 
-        boolean oldDepth =
+        boolean previousDepth =
                 glIsEnabled(GL_DEPTH_TEST);
 
-        boolean oldBlend =
+        boolean previousBlend =
                 glIsEnabled(GL_BLEND);
 
-        boolean oldCull =
+        boolean previousCull =
                 glIsEnabled(GL_CULL_FACE);
 
-        boolean oldScissor =
+        boolean previousScissor =
                 glIsEnabled(GL_SCISSOR_TEST);
 
-        int oldSrcRgb =
+        int previousSrcRgb =
                 glGetInteger(GL_BLEND_SRC_RGB);
 
-        int oldDstRgb =
+        int previousDstRgb =
                 glGetInteger(GL_BLEND_DST_RGB);
 
-        int oldSrcAlpha =
+        int previousSrcAlpha =
                 glGetInteger(GL_BLEND_SRC_ALPHA);
 
-        int oldDstAlpha =
+        int previousDstAlpha =
                 glGetInteger(GL_BLEND_DST_ALPHA);
 
-        int oldEquationRgb =
+        int previousEquationRgb =
                 glGetInteger(GL_BLEND_EQUATION_RGB);
 
-        int oldEquationAlpha =
+        int previousEquationAlpha =
                 glGetInteger(GL_BLEND_EQUATION_ALPHA);
 
         glActiveTexture(GL_TEXTURE0);
 
-        int oldTexture =
-                glGetInteger(
-                        GL_TEXTURE_BINDING_2D
-                );
+        int previousTexture =
+                glGetInteger(GL_TEXTURE_BINDING_2D);
 
-        int oldSampler =
-                glGetInteger(
-                        GL_SAMPLER_BINDING
-                );
+        int previousSampler =
+                glGetInteger(GL_SAMPLER_BINDING);
 
         try {
 
@@ -250,12 +258,16 @@ public final class StormCloudRenderer {
                     GL_COLOR_ATTACHMENT0
             );
 
-            if (glCheckFramebufferStatus(
-                    GL_DRAW_FRAMEBUFFER
-            ) != GL_FRAMEBUFFER_COMPLETE) {
+            int status =
+                    glCheckFramebufferStatus(
+                            GL_DRAW_FRAMEBUFFER
+                    );
+
+            if (status != GL_FRAMEBUFFER_COMPLETE) {
 
                 throw new IllegalStateException(
-                        "Cloud framebuffer incomplete"
+                        "Storm framebuffer incomplete: "
+                                + status
                 );
             }
 
@@ -295,12 +307,8 @@ public final class StormCloudRenderer {
 
             shader.bind();
 
-            Camera camera =
-                    client.gameRenderer
-                            .getMainCamera();
-
             float time =
-                    (System.nanoTime() - START)
+                    (System.nanoTime() - START_TIME)
                             / 1_000_000_000.0f;
 
             shader.setInt(
@@ -321,20 +329,17 @@ public final class StormCloudRenderer {
 
             shader.setFloat(
                     "CameraYaw",
-                    camera.getYRot()
+                    yaw
             );
 
             shader.setFloat(
                     "CameraPitch",
-                    camera.getXRot()
+                    pitch
             );
 
             shader.setFloat(
                     "CameraFov",
-                    client.options
-                            .fov()
-                            .get()
-                            .floatValue()
+                    fov
             );
 
             shader.setFloat(
@@ -369,27 +374,31 @@ public final class StormCloudRenderer {
 
         } finally {
 
-            glBindVertexArray(oldVao);
+            glBindVertexArray(
+                    previousVertexArray
+            );
 
-            glUseProgram(oldProgram);
+            glUseProgram(
+                    previousProgram
+            );
 
             glBindSampler(
                     0,
-                    oldSampler
+                    previousSampler
             );
 
             glBindTexture(
                     GL_TEXTURE_2D,
-                    oldTexture
+                    previousTexture
             );
 
             glActiveTexture(
-                    oldActiveTexture
+                    previousActiveTexture
             );
 
             glBindFramebuffer(
                     GL_DRAW_FRAMEBUFFER,
-                    oldFramebuffer
+                    previousFramebuffer
             );
 
             glViewport(
@@ -400,35 +409,35 @@ public final class StormCloudRenderer {
             );
 
             glBlendFuncSeparate(
-                    oldSrcRgb,
-                    oldDstRgb,
-                    oldSrcAlpha,
-                    oldDstAlpha
+                    previousSrcRgb,
+                    previousDstRgb,
+                    previousSrcAlpha,
+                    previousDstAlpha
             );
 
             glBlendEquationSeparate(
-                    oldEquationRgb,
-                    oldEquationAlpha
+                    previousEquationRgb,
+                    previousEquationAlpha
             );
 
             restore(
                     GL_DEPTH_TEST,
-                    oldDepth
+                    previousDepth
             );
 
             restore(
                     GL_BLEND,
-                    oldBlend
+                    previousBlend
             );
 
             restore(
                     GL_CULL_FACE,
-                    oldCull
+                    previousCull
             );
 
             restore(
                     GL_SCISSOR_TEST,
-                    oldScissor
+                    previousScissor
             );
         }
     }
