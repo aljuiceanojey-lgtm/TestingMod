@@ -1,4 +1,4 @@
-name: Build MonoGlow
+name: MonoGlow Build and Diagnostics
 
 on:
   push:
@@ -10,13 +10,20 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: monoglow-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     name: MonoGlow Fabric 1.21.11
     runs-on: ubuntu-latest
 
+    timeout-minutes: 30
+
     steps:
-      - name: Checkout repository
+
+      - name: Checkout Project
         uses: actions/checkout@v4
 
       - name: Setup Java 21
@@ -30,13 +37,151 @@ jobs:
         with:
           gradle-version: '9.2.1'
 
-      - name: Build Fabric Mod
-        run: gradle clean build --stacktrace --no-daemon
+      - name: Check Project Files
+        shell: bash
+        run: |
+          echo "Checking MonoGlow project..."
+
+          find src/main -type f | sort
+
+          echo "Java version:"
+          java -version
+
+          echo "Gradle version:"
+          gradle --version
+
+      - name: Validate JSON Files
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import pathlib
+
+          for file in pathlib.Path("src/main/resources").rglob("*.json"):
+              print("Checking:", file)
+              with open(file, encoding="utf-8") as f:
+                  json.load(f)
+
+          print("JSON validation successful!")
+          PY
+
+      - name: Compile and Build MonoGlow
+        id: compile
+        shell: bash
+        run: |
+          set -o pipefail
+
+          gradle clean build \
+            --no-daemon \
+            --stacktrace \
+            --console=plain \
+            2>&1 | tee build-error.log
+
+      - name: Show Actual Errors
+        if: failure()
+        shell: bash
+        run: |
+          echo "================================"
+          echo "MONOGLOW ERROR REPORT"
+          echo "================================"
+
+          if [ -f build-error.log ]; then
+
+            grep -n -A 6 -B 2 \
+              -E 'error:|cannot find symbol|What went wrong|Could not resolve|Could not find|Execution failed|incompatible types|does not exist|Caused by:' \
+              build-error.log \
+              > monoglow-errors.txt || true
+
+            if [ ! -s monoglow-errors.txt ]; then
+              tail -n 100 build-error.log > monoglow-errors.txt
+            fi
+
+            cat monoglow-errors.txt
+
+            echo "## MonoGlow Build Errors" >> "$GITHUB_STEP_SUMMARY"
+
+            echo '```text' >> "$GITHUB_STEP_SUMMARY"
+
+            head -n 150 monoglow-errors.txt >> "$GITHUB_STEP_SUMMARY"
+
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+          else
+
+            echo "Build stopped before Java compilation."
+            echo "Check the failed setup or JSON validation step."
+
+          fi
+
+      - name: Upload Error Report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MonoGlow-Error-Report
+          path: |
+            build-error.log
+            monoglow-errors.txt
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Verify MonoGlow JAR
+        shell: bash
+        run: |
+          set -e
+
+          JAR=$(find build/libs \
+            -maxdepth 1 \
+            -type f \
+            -name '*.jar' \
+            ! -name '*-sources.jar' \
+            ! -name '*-dev.jar' \
+            | head -n 1)
+
+          if [ -z "$JAR" ]; then
+            echo "MonoGlow JAR not found!"
+            exit 1
+          fi
+
+          echo "Checking: $JAR"
+
+          jar tf "$JAR" > jar-contents.txt
+
+          grep -Fxq "fabric.mod.json" jar-contents.txt
+
+          grep -Fxq "monoglow.mixins.json" jar-contents.txt
+
+          grep -Fxq "com/monoglow/MonoGlowClient.class" jar-contents.txt
+
+          grep -Fxq "com/monoglow/MonoGlowConfig.class" jar-contents.txt
+
+          grep -Fxq "com/monoglow/MonoGlowScreen.class" jar-contents.txt
+
+          grep -Fxq "com/monoglow/StormCloudCommands.class" jar-contents.txt
+
+          grep -Fxq "com/monoglow/rendering/StormCloudRenderer.class" jar-contents.txt
+
+          grep -Fxq "com/monoglow/rendering/ItemOutlineRenderer.class" jar-contents.txt
+
+          grep -Fxq "com/monoglow/mixin/LevelRendererMixin.class" jar-contents.txt
+
+          grep -Fxq "assets/monoglow/shaders/storm_clouds.fsh" jar-contents.txt
+
+          grep -Fxq "assets/monoglow/shaders/item_outline.fsh" jar-contents.txt
+
+          grep -Fxq "assets/monoglow/shaders/item_outline.vsh" jar-contents.txt
+
+          echo "MonoGlow JAR verified!"
+
+          echo "## MonoGlow Build Successful" >> "$GITHUB_STEP_SUMMARY"
+
+          echo "Minecraft: 1.21.11" >> "$GITHUB_STEP_SUMMARY"
+          echo "Loader: Fabric" >> "$GITHUB_STEP_SUMMARY"
+          echo "Java: 21" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload MonoGlow JAR
         uses: actions/upload-artifact@v4
         with:
-          name: MonoGlow-1.21.11
+          name: MonoGlow-Storm-Clouds
           path: |
             build/libs/*.jar
             !build/libs/*-sources.jar
