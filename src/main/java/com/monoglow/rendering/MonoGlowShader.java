@@ -5,32 +5,38 @@ import java.io.InputStream;
 
 import java.nio.charset.StandardCharsets;
 
+import java.util.HashMap;
+import java.util.Map;
+
 import static org.lwjgl.opengl.GL20.*;
 
 public final class MonoGlowShader {
 
     private int program;
 
+    private final Map<String, Integer> uniforms =
+            new HashMap<>();
+
     public MonoGlowShader() throws IOException {
 
-    this(
-            "item_outline.vsh",
-            "item_outline.fsh"
-    );
-}
+        this(
+                "item_outline.vsh",
+                "item_outline.fsh"
+        );
+    }
 
-public MonoGlowShader(
-        String vertexFile,
-        String fragmentFile
-) throws IOException {
+    public MonoGlowShader(
+            String vertexFile,
+            String fragmentFile
+    ) throws IOException {
 
-    String vertexSource = readShader(
-            vertexFile
-    );
+        String vertexSource = readShader(
+                vertexFile
+        );
 
-    String fragmentSource = readShader(
-            fragmentFile
-    );
+        String fragmentSource = readShader(
+                fragmentFile
+        );
 
         int vertex = compile(
                 GL_VERTEX_SHADER,
@@ -67,7 +73,7 @@ public MonoGlowShader(
 
                 throw new IllegalStateException(
                         "MonoGlow shader link failed: "
-                        + error
+                                + error
                 );
             }
 
@@ -81,11 +87,13 @@ public MonoGlowShader(
         }
     }
 
-    private String readShader(String name)
-            throws IOException {
+    private String readShader(
+            String name
+    ) throws IOException {
 
         String path =
-                "/assets/monoglow/shaders/" + name;
+                "/assets/monoglow/shaders/"
+                        + name;
 
         try (InputStream stream =
                      MonoGlowShader.class
@@ -113,6 +121,7 @@ public MonoGlowShader(
         int shader = glCreateShader(type);
 
         glShaderSource(shader, source);
+
         glCompileShader(shader);
 
         if (glGetShaderi(
@@ -127,11 +136,24 @@ public MonoGlowShader(
 
             throw new IllegalStateException(
                     "MonoGlow shader compile failed: "
-                    + error
+                            + error
             );
         }
 
         return shader;
+    }
+
+    private int getUniform(
+            String name
+    ) {
+
+        return uniforms.computeIfAbsent(
+                name,
+                key -> glGetUniformLocation(
+                        program,
+                        key
+                )
+        );
     }
 
     public void bind() {
@@ -145,7 +167,7 @@ public MonoGlowShader(
     ) {
 
         glUniform1i(
-                glGetUniformLocation(program, name),
+                getUniform(name),
                 value
         );
     }
@@ -156,7 +178,7 @@ public MonoGlowShader(
     ) {
 
         glUniform1f(
-                glGetUniformLocation(program, name),
+                getUniform(name),
                 value
         );
     }
@@ -168,7 +190,7 @@ public MonoGlowShader(
     ) {
 
         glUniform2f(
-                glGetUniformLocation(program, name),
+                getUniform(name),
                 x,
                 y
         );
@@ -179,7 +201,10 @@ public MonoGlowShader(
         if (program != 0) {
 
             glDeleteProgram(program);
+
             program = 0;
+
+            uniforms.clear();
         }
     }
 }
