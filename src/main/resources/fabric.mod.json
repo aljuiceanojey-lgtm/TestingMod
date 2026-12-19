@@ -3,7 +3,7 @@
   "id": "monoglow",
   "version": "${version}",
   "name": "MonoGlow",
-  "description": "Monochrome first-person item effects and hand customization.",
+  "description": "First-person monochrome item effects and hand customization.",
   "authors": [
     "Aljuice"
   ],
@@ -14,6 +14,9 @@
       "com.monoglow.MonoGlowClient"
     ]
   },
+  "mixins": [
+    "monoglow.mixins.json"
+  ],
   "depends": {
     "fabricloader": ">=0.18.4",
     "minecraft": "1.21.11",
