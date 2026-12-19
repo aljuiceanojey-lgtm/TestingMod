@@ -3,6 +3,7 @@
   "package": "com.monoglow.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
+    "GameRendererMixin",
     "ItemInHandRendererMixin"
   ],
   "injectors": {
