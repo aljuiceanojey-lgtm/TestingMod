@@ -1,19 +1,21 @@
 #version 150
 
-uniform sampler2D DepthTexture;
+uniform sampler3D NoiseVolume;
 
 uniform vec2 Resolution;
 
-uniform float Time;
+uniform vec3 CameraPosition;
+
 uniform float CameraYaw;
 uniform float CameraPitch;
 uniform float CameraFov;
 
+uniform float Time;
 uniform float CloudSpeed;
 uniform float CloudDensity;
 
-uniform int Lightning;
 uniform int CloudQuality;
+uniform int Lightning;
 
 in vec2 texCoord;
 
@@ -21,14 +23,13 @@ out vec4 fragColor;
 
 const float PI = 3.14159265359;
 
-const mat2 ROTATION = mat2(
-    0.80, -0.60,
-    0.60,  0.80
-);
+const float CLOUD_BOTTOM = 185.0;
+const float CLOUD_TOP = 315.0;
+const float MAX_DISTANCE = 1800.0;
 
-// ==========================================
-// MONOGLOW STORM CLOUDS V3
-// ==========================================
+// ========================================
+// MONOGLOW VOLUMETRIC STORM V4
+// ========================================
 
 float hash21(vec2 p) {
 
@@ -46,53 +47,9 @@ float hash21(vec2 p) {
     );
 }
 
-// Smooth noise with analytic derivatives.
-
-vec3 cloudNoise(vec2 p) {
-
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-
-    vec2 u = f * f * (3.0 - 2.0 * f);
-
-    vec2 du = 6.0 * f * (1.0 - f);
-
-    float a = hash21(i);
-
-    float b = hash21(
-        i + vec2(1.0, 0.0)
-    );
-
-    float c = hash21(
-        i + vec2(0.0, 1.0)
-    );
-
-    float d = hash21(
-        i + vec2(1.0, 1.0)
-    );
-
-    float k = a - b - c + d;
-
-    float value =
-        a
-        + (b - a) * u.x
-        + (c - a) * u.y
-        + k * u.x * u.y;
-
-    vec2 gradient = du * vec2(
-        b - a + k * u.y,
-        c - a + k * u.x
-    );
-
-    return vec3(
-        value,
-        gradient
-    );
-}
-
-// ==========================================
+// ========================================
 // CAMERA
-// ==========================================
+// ========================================
 
 vec3 getViewDirection(vec2 uv) {
 
@@ -104,14 +61,14 @@ vec3 getViewDirection(vec2 uv) {
         radians(CameraFov) * 0.5
     );
 
-    float pitch = radians(CameraPitch);
     float yaw = radians(CameraYaw);
-
-    float cp = cos(pitch);
-    float sp = sin(pitch);
+    float pitch = radians(CameraPitch);
 
     float cy = cos(yaw);
     float sy = sin(yaw);
+
+    float cp = cos(pitch);
+    float sp = sin(pitch);
 
     vec3 forward = vec3(
         -sy * cp,
@@ -125,10 +82,7 @@ vec3 getViewDirection(vec2 uv) {
         -sy
     );
 
-    vec3 up = cross(
-        right,
-        forward
-    );
+    vec3 up = cross(right, forward);
 
     return normalize(
         forward
@@ -137,436 +91,452 @@ vec3 getViewDirection(vec2 uv) {
     );
 }
 
-// ==========================================
-// LIGHTNING INSIDE CLOUDS
-// ==========================================
+// ========================================
+// TRUE 3D NOISE
+// ========================================
 
-float lightningEffect(vec2 p) {
+float noise3D(vec3 p) {
+
+    return texture(
+        NoiseVolume,
+        p / 32.0
+    ).r;
+}
+
+// ========================================
+// LARGE CLOUD FORMATIONS
+// ========================================
+
+float baseCloud(vec3 position) {
+
+    vec3 wind = vec3(
+        Time * CloudSpeed * 1.15,
+        0.0,
+        Time * CloudSpeed * 0.32
+    );
+
+    vec3 p = position + wind;
+
+    float large = noise3D(
+        p * 0.0055
+    );
+
+    float medium = noise3D(
+        p * 0.011
+        + vec3(8.3, 3.1, 12.7)
+    );
+
+    float rounded = noise3D(
+        p * 0.022
+        + vec3(4.7, 11.2, 6.3)
+    );
+
+    return large * 0.54
+         + medium * 0.30
+         + rounded * 0.16;
+}
+
+// ========================================
+// CLOUD DENSITY FIELD
+// ========================================
+
+float cloudDensityAt(vec3 position) {
+
+    float height = (
+        position.y - CLOUD_BOTTOM
+    ) / (
+        CLOUD_TOP - CLOUD_BOTTOM
+    );
+
+    if (height <= 0.0 || height >= 1.0) {
+        return 0.0;
+    }
+
+    float bottomShape = smoothstep(
+        0.0,
+        0.15,
+        height
+    );
+
+    float topShape = 1.0 - smoothstep(
+        0.60,
+        1.0,
+        height
+    );
+
+    float profile = bottomShape * topShape;
+
+    float base = baseCloud(position);
+
+    float threshold = mix(
+        0.70,
+        0.30,
+        CloudDensity
+    );
+
+    float density =
+        base
+        - threshold
+        - (1.0 - profile) * 0.40;
+
+    if (density <= -0.09) {
+        return 0.0;
+    }
+
+    vec3 detailPosition = position;
+
+    detailPosition.x +=
+        Time * CloudSpeed * 1.3;
+
+    detailPosition.z +=
+        Time * CloudSpeed * 0.38;
+
+    if (CloudQuality >= 1) {
+
+        float detail = noise3D(
+            detailPosition * 0.047
+        );
+
+        density += (detail - 0.5) * 0.11;
+    }
+
+    if (CloudQuality >= 2) {
+
+        float fine = noise3D(
+            detailPosition * 0.092
+        );
+
+        density += (fine - 0.5) * 0.055;
+    }
+
+    return clamp(
+        density * 4.5,
+        0.0,
+        1.0
+    ) * profile;
+}
+
+// ========================================
+// SELF SHADOW
+// ========================================
+
+float cloudShadow(vec3 position) {
+
+    vec3 sunDirection = normalize(
+        vec3(-0.55, 0.82, 0.35)
+    );
+
+    float shadow = cloudDensityAt(
+        position + sunDirection * 25.0
+    );
+
+    if (CloudQuality >= 1) {
+
+        shadow += cloudDensityAt(
+            position + sunDirection * 55.0
+        ) * 0.70;
+    }
+
+    if (CloudQuality >= 2) {
+
+        shadow += cloudDensityAt(
+            position + sunDirection * 95.0
+        ) * 0.45;
+    }
+
+    return exp(-shadow * 1.75);
+}
+
+// ========================================
+// INTERNAL LIGHTNING
+// ========================================
+
+float lightningStrength() {
 
     if (Lightning == 0) {
         return 0.0;
     }
 
-    float cycle = 17.0;
+    float cycle = 18.0;
 
     float eventID = floor(
         Time / cycle
     );
 
     float delay = 3.0 + hash21(
-        vec2(eventID, 17.4)
-    ) * 9.0;
+        vec2(eventID, 57.2)
+    ) * 10.0;
 
     float localTime =
         mod(Time, cycle) - delay;
 
-    if (abs(localTime) > 1.4) {
+    if (abs(localTime) > 1.5) {
         return 0.0;
     }
 
-    float angle = hash21(
-        vec2(eventID, 93.7)
-    ) * PI * 2.0;
-
-    float radius = 0.8 + hash21(
-        vec2(eventID, 71.2)
-    ) * 2.0;
-
-    vec2 center = vec2(
-        cos(angle),
-        sin(angle)
-    ) * radius;
-
-    vec2 delta = p - center;
-
-    float illumination = exp(
-        -dot(delta, delta) * 0.55
-    );
-
     float flash = exp(
-        -abs(localTime) * 6.5
+        -abs(localTime) * 6.0
     );
 
     float afterGlow = exp(
-        -abs(localTime - 0.24) * 3.0
-    ) * 0.23;
+        -abs(localTime - 0.28) * 3.5
+    ) * 0.25;
 
-    return illumination
-        * (flash + afterGlow);
+    return flash + afterGlow;
 }
 
-// ==========================================
-// CLOUD VOLUME SAMPLE
-// ==========================================
+vec3 lightningPosition() {
 
-vec4 sampleCloud(
-    vec2 p,
-    float height,
-    float time
+    float eventID = floor(
+        Time / 18.0
+    );
+
+    float angle = hash21(
+        vec2(eventID, 91.3)
+    ) * PI * 2.0;
+
+    float distanceFromCamera =
+        130.0 + hash21(
+            vec2(eventID, 42.8)
+        ) * 250.0;
+
+    return vec3(
+        CameraPosition.x
+            + cos(angle) * distanceFromCamera,
+
+        237.0,
+
+        CameraPosition.z
+            + sin(angle) * distanceFromCamera
+    );
+}
+
+// ========================================
+// CLOUD LIGHTING
+// ========================================
+
+vec3 cloudLighting(
+    vec3 position,
+    float density,
+    float flash,
+    vec3 flashPosition
 ) {
 
-    vec2 wind = vec2(
-        time,
-        time * 0.22
-    );
-
-    vec2 baseUV =
-        p * 0.78
-        + wind
-        + vec2(7.4, 15.8);
-
-    vec3 base = cloudNoise(
-        baseUV
-        + vec2(
-            height * 0.20,
-            height * 0.12
-        )
-    );
-
-    vec2 middleUV =
-        ROTATION * p * 1.83
-        + wind * 1.25
-        + vec2(12.3, 6.7)
-        + height * vec2(0.38, -0.27);
-
-    vec3 middle = cloudNoise(
-        middleUV
-    );
-
-    float density =
-        base.x * 0.62
-        + middle.x * 0.38;
-
-    vec2 gradient =
-        base.yz * 0.62 * 0.78
-        + transpose(ROTATION)
-        * middle.yz * 0.38 * 1.83;
-
-    if (CloudQuality >= 1) {
-
-        vec2 detailUV =
-            p * 4.15
-            + wind * 1.42
-            + height * vec2(
-                0.63,
-                0.31
-            );
-
-        vec3 detail = cloudNoise(
-            detailUV
-        );
-
-        density +=
-            (detail.x - 0.5) * 0.18;
-
-        gradient +=
-            detail.yz * 0.18 * 4.15;
-    }
-
-    if (CloudQuality >= 2) {
-
-        vec2 fineUV =
-            ROTATION * p * 8.2
-            + wind * 1.5
-            - height * 0.55;
-
-        vec3 fine = cloudNoise(
-            fineUV
-        );
-
-        density +=
-            (fine.x - 0.5) * 0.065;
-
-        gradient +=
-            transpose(ROTATION)
-            * fine.yz * 0.065 * 8.2;
-    }
-
-    // Rounded vertical cloud profile.
-
-    float vertical = height * 2.0 - 1.0;
-
-    float profile = sqrt(
-        max(
-            0.0,
-            1.0 - vertical * vertical
-        )
-    );
-
-    float threshold = mix(
-        0.64,
-        0.26,
-        CloudDensity
-    );
-
-    float mass =
-        density
-        - threshold
-        - (1.0 - profile) * 0.32;
-
-    float opacity = smoothstep(
-        -0.035,
-        0.145,
-        mass
-    );
-
-    // Approximate surface normal.
-
-    vec3 normal = normalize(
-        vec3(
-            -gradient.x,
-            vertical * 0.65 - 0.15,
-            -gradient.y
-        )
-    );
-
-    vec3 lightDirection = normalize(
-        vec3(
-            -0.52,
-            0.75,
-            0.41
-        )
-    );
-
-    float diffuse = clamp(
-        dot(normal, lightDirection)
-            * 0.5 + 0.5,
+    float height = clamp(
+        (position.y - CLOUD_BOTTOM)
+        / (CLOUD_TOP - CLOUD_BOTTOM),
         0.0,
         1.0
     );
 
-    float thickness = smoothstep(
-        0.0,
-        0.32,
-        mass
-    );
+    float shadow = cloudShadow(position);
 
-    vec3 silver = vec3(
-        0.48,
-        0.50,
-        0.53
-    );
-
-    vec3 gray = vec3(
-        0.19,
-        0.205,
-        0.225
+    vec3 dark = vec3(
+        0.025,
+        0.031,
+        0.043
     );
 
     vec3 charcoal = vec3(
-        0.065,
-        0.073,
-        0.087
+        0.115,
+        0.125,
+        0.145
     );
 
-    vec3 deepBlack = vec3(
-        0.022,
-        0.027,
-        0.035
+    vec3 silver = vec3(
+        0.51,
+        0.54,
+        0.58
     );
 
     vec3 color = mix(
-        silver,
-        gray,
-        thickness
-    );
-
-    color = mix(
-        color,
+        dark,
         charcoal,
-        smoothstep(
-            0.20,
-            0.90,
-            thickness
-        )
+        shadow
     );
+
+    float highlight =
+        shadow
+        * (1.0 - density * 0.70)
+        * (0.35 + height * 0.65);
 
     color = mix(
         color,
-        deepBlack,
-        thickness
-            * (1.0 - height)
-            * 0.78
+        silver,
+        highlight
     );
-
-    // Simulated rounded cloud lighting.
-
-    color *= 0.55 + diffuse * 0.85;
-
-    color += vec3(
-        0.16,
-        0.17,
-        0.19
-    ) * pow(diffuse, 3.0)
-      * (1.0 - thickness * 0.65);
-
-    // Darker cloud underside.
 
     color *= mix(
-        0.66,
-        1.12,
+        0.72,
+        1.13,
         height
     );
 
-    return vec4(
-        color,
-        opacity
-    );
+    if (flash > 0.001) {
+
+        vec3 delta =
+            position - flashPosition;
+
+        float attenuation = exp(
+            -dot(delta, delta) / 18000.0
+        );
+
+        color += vec3(
+            0.78,
+            0.85,
+            1.0
+        ) * flash
+          * attenuation
+          * 0.83;
+    }
+
+    return color;
 }
 
-// ==========================================
-// MAIN CLOUD RENDERER
-// ==========================================
+// ========================================
+// MAIN VOLUMETRIC RAY MARCHING
+// ========================================
 
 void main() {
-
-    float depth = texture(
-        DepthTexture,
-        texCoord
-    ).r;
-
-    // Skip terrain and solid objects.
-
-    if (depth < 0.999999) {
-        discard;
-    }
 
     vec3 ray = getViewDirection(
         texCoord
     );
 
-    if (ray.y <= 0.018) {
-        discard;
+    vec3 origin = CameraPosition;
+
+    if (origin.y < CLOUD_BOTTOM &&
+        ray.y <= 0.001) {
+
+        fragColor = vec4(0.0);
+        return;
     }
 
-    float horizon = smoothstep(
-        0.018,
-        0.17,
-        ray.y
-    );
+    if (origin.y > CLOUD_TOP &&
+        ray.y >= -0.001) {
 
-    float time =
-        Time * CloudSpeed * 0.009;
+        fragColor = vec4(0.0);
+        return;
+    }
 
-    vec2 sky = ray.xz
-        / max(ray.y, 0.085);
+    float safeY = ray.y;
 
-    // Performance-based volume samples.
+    if (abs(safeY) < 0.0001) {
+
+        safeY = safeY < 0.0
+            ? -0.0001
+            : 0.0001;
+    }
+
+    float a = (
+        CLOUD_BOTTOM - origin.y
+    ) / safeY;
+
+    float b = (
+        CLOUD_TOP - origin.y
+    ) / safeY;
+
+    float startDistance =
+        max(min(a, b), 0.0);
+
+    float endDistance =
+        min(max(a, b), MAX_DISTANCE);
+
+    if (endDistance <= startDistance) {
+
+        fragColor = vec4(0.0);
+        return;
+    }
 
     int steps =
-        CloudQuality == 0 ? 3 :
-        CloudQuality == 1 ? 5 : 7;
+        CloudQuality == 0 ? 12 :
+        CloudQuality == 1 ? 20 : 32;
 
-    vec3 accumulatedColor = vec3(0.0);
+    float stepSize = (
+        endDistance - startDistance
+    ) / float(steps);
 
-    float accumulatedAlpha = 0.0;
+    float distanceAlongRay =
+        startDistance + stepSize * 0.5;
 
-    float flash = lightningEffect(
-        sky
-    );
+    float transmission = 1.0;
 
-    // Front-to-back cloud compositing.
+    vec3 accumulated = vec3(0.0);
 
-    for (int i = 0; i < 7; i++) {
+    float flash = lightningStrength();
+
+    vec3 flashPosition = vec3(0.0);
+
+    if (flash > 0.001) {
+
+        flashPosition = lightningPosition();
+    }
+
+    for (int i = 0; i < 32; i++) {
 
         if (i >= steps) {
             break;
         }
 
-        if (accumulatedAlpha > 0.985) {
+        if (transmission < 0.025) {
             break;
         }
 
-        float height =
-            (float(i) + 0.5)
-            / float(steps);
+        vec3 position =
+            origin + ray * distanceAlongRay;
 
-        // Different height and projection
-        // for each cloud volume slice.
-
-        float layerHeight = mix(
-            1.15,
-            1.85,
-            height
+        float density = cloudDensityAt(
+            position
         );
 
-        vec2 position =
-            sky * layerHeight;
+        if (density > 0.003) {
 
-        vec4 cloud = sampleCloud(
-            position,
-            height,
-            time
-        );
+            float opacity =
+                1.0 - exp(
+                    -density * stepSize * 0.064
+                );
 
-        if (cloud.a < 0.005) {
-            continue;
+            vec3 color = cloudLighting(
+                position,
+                density,
+                flash,
+                flashPosition
+            );
+
+            float fog = smoothstep(
+                450.0,
+                1800.0,
+                distanceAlongRay
+            );
+
+            color = mix(
+                color,
+                vec3(0.29, 0.31, 0.34),
+                fog * 0.62
+            );
+
+            accumulated +=
+                color * opacity * transmission;
+
+            transmission *=
+                1.0 - opacity;
         }
 
-        float opacity = 1.0 - exp(
-            -cloud.a
-            * 5.5
-            / float(steps)
-        );
-
-        vec3 color = cloud.rgb;
-
-        // Internal lightning illumination.
-
-        color += vec3(
-            0.73,
-            0.81,
-            0.96
-        ) * flash
-          * (0.38 + height * 0.62);
-
-        float contribution =
-            (1.0 - accumulatedAlpha)
-            * opacity;
-
-        accumulatedColor +=
-            color * contribution;
-
-        accumulatedAlpha += contribution;
+        distanceAlongRay += stepSize;
     }
 
-    if (accumulatedAlpha < 0.01) {
-        discard;
-    }
+    float alpha = 1.0 - transmission;
 
-    vec3 finalColor =
-        accumulatedColor
-        / accumulatedAlpha;
-
-    // Atmospheric distance.
-
-    float distanceFog =
-        1.0 - smoothstep(
-            0.045,
-            0.40,
-            ray.y
-        );
-
-    vec3 distantCloud = vec3(
-        0.27,
-        0.29,
-        0.32
+    float horizonFade = 1.0 - smoothstep(
+        1100.0,
+        1800.0,
+        startDistance
     );
 
-    finalColor = mix(
-        finalColor,
-        distantCloud,
-        distanceFog * 0.42
-    );
-
-    finalColor = clamp(
-        finalColor,
-        vec3(0.012),
-        vec3(0.96)
-    );
+    // Premultiplied color for smooth upscaling.
 
     fragColor = vec4(
-        finalColor,
-        accumulatedAlpha * horizon
+        accumulated * horizonFade,
+        alpha * horizonFade
     );
 }
