@@ -11,10 +11,11 @@ import net.minecraft.network.chat.Component;
 public class MonoGlowScreen extends Screen {
 
     private int centerX;
-    private int centerY;
 
     private int startY;
+
     private int rowHeight;
+
     private int buttonHeight;
 
     public MonoGlowScreen() {
@@ -32,7 +33,7 @@ public class MonoGlowScreen extends Screen {
     private void addSetting(
         int x,
         int y,
-        int w,
+        int width,
         String label,
         Runnable action
     ) {
@@ -56,7 +57,7 @@ public class MonoGlowScreen extends Screen {
 
                 x,
                 y,
-                w,
+                width,
                 buttonHeight
 
             ).build()
@@ -67,7 +68,6 @@ public class MonoGlowScreen extends Screen {
     protected void init() {
 
         centerX = width / 2;
-        centerY = height / 2;
 
         MonoGlowConfig c =
             MonoGlowConfig.INSTANCE;
@@ -82,20 +82,16 @@ public class MonoGlowScreen extends Screen {
         rowHeight = buttonHeight + 3;
 
         int totalHeight =
-            rowHeight * 7 + 36;
+            rowHeight * 8 + 36;
 
         startY =
             (height - totalHeight) / 2 + 36;
 
-        int y = startY;
-
-        // =================================
-        // ROW 1 - ITEM OUTLINE
-        // =================================
+        // ROW 1
 
         addSetting(
             left,
-            y,
+            startY,
             118,
             "Outline: " + status(c.enabled),
 
@@ -104,20 +100,18 @@ public class MonoGlowScreen extends Screen {
 
         addSetting(
             right,
-            y,
+            startY,
             118,
             "Soft Glow: " + status(c.softGlow),
 
             () -> c.softGlow = !c.softGlow
         );
 
-        // =================================
-        // ROW 2 - HAND VISIBILITY
-        // =================================
+        // ROW 2
 
         addSetting(
             left,
-            y + rowHeight,
+            startY + rowHeight,
             118,
             "Hide Hands: " + status(c.hideHands),
 
@@ -126,7 +120,7 @@ public class MonoGlowScreen extends Screen {
 
         addSetting(
             right,
-            y + rowHeight,
+            startY + rowHeight,
             118,
             "Empty Hand: "
                 + status(c.showEmptyHand),
@@ -135,13 +129,11 @@ public class MonoGlowScreen extends Screen {
                 !c.showEmptyHand
         );
 
-        // =================================
-        // ROW 3 - HAND SELECTION
-        // =================================
+        // ROW 3
 
         addSetting(
             left,
-            y + rowHeight * 2,
+            startY + rowHeight * 2,
             118,
             "Main Hand: " + status(c.mainHand),
 
@@ -150,33 +142,29 @@ public class MonoGlowScreen extends Screen {
 
         addSetting(
             right,
-            y + rowHeight * 2,
+            startY + rowHeight * 2,
             118,
             "Offhand: " + status(c.offHand),
 
             () -> c.offHand = !c.offHand
         );
 
-        // =================================
-        // ROW 4 - ANIMATION
-        // =================================
+        // ROW 4
 
         addSetting(
             left,
-            y + rowHeight * 3,
+            startY + rowHeight * 3,
             240,
             "<   " + c.getAnimationName() + "   >",
 
             c::nextAnimation
         );
 
-        // =================================
-        // ROW 5 - THICKNESS AND SPEED
-        // =================================
+        // ROW 5
 
         addSetting(
             left,
-            y + rowHeight * 4,
+            startY + rowHeight * 4,
             118,
             "Thickness: " + c.thickness + "px",
 
@@ -186,7 +174,7 @@ public class MonoGlowScreen extends Screen {
 
         addSetting(
             right,
-            y + rowHeight * 4,
+            startY + rowHeight * 4,
             118,
             "Speed: " + c.speed + "%",
 
@@ -194,13 +182,11 @@ public class MonoGlowScreen extends Screen {
                 (c.speed + 10) % 110
         );
 
-        // =================================
-        // ROW 6 - GLOW AND CLOUDS
-        // =================================
+        // ROW 6
 
         addSetting(
             left,
-            y + rowHeight * 5,
+            startY + rowHeight * 5,
             118,
             "Glow: " + c.glowIntensity + "%",
 
@@ -210,7 +196,7 @@ public class MonoGlowScreen extends Screen {
 
         addSetting(
             right,
-            y + rowHeight * 5,
+            startY + rowHeight * 5,
             118,
             "Clouds: " + status(c.stormClouds),
 
@@ -218,13 +204,35 @@ public class MonoGlowScreen extends Screen {
                 !c.stormClouds
         );
 
-        // =================================
-        // ROW 7 - RESET AND SAVE
-        // =================================
+        // ROW 7 - WORLD EFFECTS
 
         addSetting(
             left,
-            y + rowHeight * 6,
+            startY + rowHeight * 6,
+            118,
+            "Night Vision: "
+                + status(c.nightVision),
+
+            () -> c.nightVision =
+                !c.nightVision
+        );
+
+        addSetting(
+            right,
+            startY + rowHeight * 6,
+            118,
+            "Lightning: "
+                + status(c.cloudLightning),
+
+            () -> c.cloudLightning =
+                !c.cloudLightning
+        );
+
+        // ROW 8
+
+        addSetting(
+            left,
+            startY + rowHeight * 7,
             118,
             "Reset",
 
@@ -244,17 +252,13 @@ public class MonoGlowScreen extends Screen {
             ).bounds(
 
                 right,
-                y + rowHeight * 6,
+                startY + rowHeight * 7,
                 118,
                 buttonHeight
 
             ).build()
         );
     }
-
-    // =====================================
-    // MONOCHROME ANIMATION PREVIEW
-    // =====================================
 
     private void drawPreview(
         GuiGraphics graphics
@@ -264,10 +268,11 @@ public class MonoGlowScreen extends Screen {
             MonoGlowConfig.INSTANCE;
 
         if (!c.enabled) {
+
             return;
         }
 
-        int startX = centerX - 120;
+        int x = centerX - 120;
 
         int y = startY - 10;
 
@@ -288,18 +293,18 @@ public class MonoGlowScreen extends Screen {
                     );
 
                 graphics.fill(
-                    startX + i,
+                    x + i,
                     y - 2,
-                    startX + i + 2,
+                    x + i + 2,
                     y + 4,
                     glow
                 );
             }
 
             graphics.fill(
-                startX + i,
+                x + i,
                 y,
-                startX + i + 2,
+                x + i + 2,
                 y + 2,
                 color
             );
@@ -331,7 +336,7 @@ public class MonoGlowScreen extends Screen {
 
         graphics.drawCenteredString(
             font,
-            "PREMIUM EDITION",
+            "GREY SUPERSTORM",
             centerX,
             startY - 23,
             0xFFAAAAAA
