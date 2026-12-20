@@ -21,26 +21,20 @@ in vec2 texCoord;
 out vec4 fragColor;
 
 // =========================================
-// MONOGLOW THUNDERSTORM V6
+// MONOGLOW MIDNIGHT TEMPEST V7
 // =========================================
 
 const float PI = 3.14159265359;
 
-const float CLOUD_BOTTOM = 140.0;
-const float CLOUD_TOP = 405.0;
+const float CLOUD_BOTTOM = 145.0;
+const float CLOUD_TOP = 410.0;
 
 const float MAX_DISTANCE = 3000.0;
 
-const int MAX_LIGHTNING = 6;
-
-const vec3 SUN_DIRECTION = vec3(
-    -0.52,
-    0.78,
-    0.35
-);
+const float STORM_CELL_SIZE = 155.0;
 
 // =========================================
-// RANDOM
+// RANDOM FUNCTIONS
 // =========================================
 
 float hash21(vec2 p) {
@@ -59,11 +53,13 @@ float hash21(vec2 p) {
     );
 }
 
-float randomValue(float seed) {
+float noise3D(vec3 p) {
 
-    return hash21(
-        vec2(seed, seed * 17.31)
-    );
+    return textureLod(
+        NoiseVolume,
+        p / 32.0,
+        0.0
+    ).r;
 }
 
 // =========================================
@@ -115,31 +111,255 @@ vec3 getViewDirection(vec2 uv) {
 }
 
 // =========================================
-// 3D NOISE
+// MIDNIGHT SKY
 // =========================================
 
-float noise3D(vec3 p) {
+vec3 midnightSky(vec3 direction) {
 
-    return textureLod(
-        NoiseVolume,
-        p / 32.0,
-        0.0
-    ).r;
-}
-
-vec3 windOffset() {
-
-    float t = Time * CloudSpeed;
-
-    return vec3(
-        t * 0.82,
+    float elevation = clamp(
+        direction.y,
         0.0,
-        t * 0.24
+        1.0
+    );
+
+    vec3 horizonColor = vec3(
+        0.025,
+        0.030,
+        0.045
+    );
+
+    vec3 zenithColor = vec3(
+        0.001,
+        0.002,
+        0.005
+    );
+
+    return mix(
+        horizonColor,
+        zenithColor,
+        smoothstep(
+            0.0,
+            0.55,
+            elevation
+        )
     );
 }
 
 // =========================================
-// VARIABLE CLOUD FORMATIONS
+// PROCEDURAL STARS
+// =========================================
+
+float starHash(vec3 p) {
+
+    p = fract(
+        p * vec3(
+            0.1031,
+            0.1030,
+            0.0973
+        )
+    );
+
+    p += dot(
+        p,
+        p.yxz + 33.33
+    );
+
+    return fract(
+        (p.x + p.y) * p.z
+    );
+}
+
+vec3 starLayer(
+    vec3 direction,
+    float scale,
+    float threshold,
+    float radius,
+    float brightness,
+    float offset
+) {
+
+    vec3 p = direction * scale
+        + vec3(offset);
+
+    vec3 cell = floor(p);
+
+    vec3 local = fract(p) - 0.5;
+
+    float seed = starHash(cell);
+
+    if (seed < threshold) {
+
+        return vec3(0.0);
+    }
+
+    vec3 center = vec3(
+        starHash(cell + 12.1),
+        starHash(cell + 27.8),
+        starHash(cell + 54.3)
+    ) * 0.54 - 0.27;
+
+    float distanceToStar = length(
+        local - center
+    );
+
+    float size = radius * (
+        0.65 + seed * 0.55
+    );
+
+    float core = 1.0 - smoothstep(
+        size * 0.10,
+        size,
+        distanceToStar
+    );
+
+    float halo = 1.0 - smoothstep(
+        0.0,
+        size * 2.2,
+        distanceToStar
+    );
+
+    float twinkle =
+        0.86 + 0.14 * sin(
+            Time * (
+                0.65 + seed * 1.2
+            )
+            + seed * 164.0
+        );
+
+    vec3 coldWhite = vec3(
+        0.79,
+        0.87,
+        1.0
+    );
+
+    vec3 warmWhite = vec3(
+        1.0,
+        0.965,
+        0.89
+    );
+
+    vec3 color = mix(
+        coldWhite,
+        warmWhite,
+        starHash(cell + 71.8)
+    );
+
+    return color
+        * (core + halo * 0.22)
+        * brightness
+        * twinkle;
+}
+
+vec3 renderStars(vec3 direction) {
+
+    if (direction.y < 0.025) {
+
+        return vec3(0.0);
+    }
+
+    vec3 stars = vec3(0.0);
+
+    // Small distant stars.
+
+    stars += starLayer(
+        direction,
+        105.0,
+        0.91,
+        0.15,
+        0.75,
+        3.7
+    );
+
+    // Medium stars.
+
+    stars += starLayer(
+        direction,
+        63.0,
+        0.94,
+        0.15,
+        1.0,
+        18.3
+    );
+
+    // Bright stars.
+
+    stars += starLayer(
+        direction,
+        35.0,
+        0.965,
+        0.12,
+        1.15,
+        51.7
+    );
+
+    float fade = smoothstep(
+        0.025,
+        0.22,
+        direction.y
+    );
+
+    return stars * fade;
+}
+
+// =========================================
+// CLOUD MOVEMENT
+// =========================================
+
+vec3 windOffset() {
+
+    float t =
+        Time * CloudSpeed;
+
+    return vec3(
+        t * 0.78,
+        0.0,
+        t * 0.23
+    );
+}
+
+// =========================================
+// CLOUD COVERAGE
+// =========================================
+
+float stormCoverage(vec3 position) {
+
+    vec3 p = position + windOffset();
+
+    vec3 horizontal = vec3(
+        p.x,
+        0.0,
+        p.z
+    );
+
+    float giant = noise3D(
+        horizontal * 0.0032
+        + vec3(4.7, 13.2, 8.6)
+    );
+
+    float medium = noise3D(
+        horizontal * 0.0085
+        + vec3(12.6, 5.3, 21.4)
+    );
+
+    float coverage =
+        giant * 0.68
+        + medium * 0.32;
+
+    float threshold = mix(
+        0.76,
+        0.245,
+        CloudDensity
+    );
+
+    return smoothstep(
+        threshold - 0.045,
+        threshold + 0.095,
+        coverage
+    );
+}
+
+// =========================================
+// VOLUMETRIC CLOUD DENSITY
 // =========================================
 
 float cloudDensityAt(vec3 position) {
@@ -154,35 +374,66 @@ float cloudDensityAt(vec3 position) {
 
     vec3 p = position + windOffset();
 
-    // Massive storm systems.
-
-    float giantCloud = noise3D(
-        p * 0.0028
-        + vec3(8.7, 15.3, 3.1)
+    float coverage = stormCoverage(
+        position
     );
 
-    // Large cumulonimbus formations.
+    if (coverage < 0.005) {
 
-    float largeCloud = noise3D(
-        p * 0.0065
-        + vec3(17.4, 4.3, 11.8)
+        return 0.0;
+    }
+
+    // Giant storm clouds.
+
+    float giant = noise3D(
+        p * 0.0031
+        + vec3(5.7, 7.3, 12.4)
     );
 
-    // Medium rounded cloud formations.
+    // Large rounded clouds.
 
-    float mediumCloud = noise3D(
-        p * 0.0145
-        + vec3(3.7, 18.2, 6.1)
+    float large = noise3D(
+        p * 0.0078
+        + vec3(14.7, 3.2, 9.1)
     );
 
-    // Smaller cloud fragments.
+    // Medium cloud bodies.
 
-    float smallCloud = noise3D(
-        p * 0.031
-        + vec3(11.3, 7.8, 20.6)
+    float medium = noise3D(
+        p * 0.016
+        + vec3(21.4, 7.2, 15.6)
     );
 
-    // Horizontal variation of cloud height.
+    // Small fragments.
+
+    float small = noise3D(
+        p * 0.034
+        + vec3(3.1, 17.6, 8.8)
+    );
+
+    float detail = 0.0;
+
+    if (CloudQuality >= 1) {
+
+        detail += (
+            noise3D(
+                p * 0.068
+                + vec3(8.6, 9.1, 18.4)
+            ) - 0.5
+        ) * 0.12;
+    }
+
+    if (CloudQuality >= 2) {
+
+        detail += (
+            noise3D(
+                p * 0.145
+                + vec3(17.2, 3.8, 9.5)
+            ) - 0.5
+        ) * 0.065;
+    }
+
+    // Variable cloud altitude.
 
     vec3 horizontal = vec3(
         p.x,
@@ -190,27 +441,16 @@ float cloudDensityAt(vec3 position) {
         p.z
     );
 
-    float heightVariation = noise3D(
-        horizontal * 0.005
-        + vec3(5.1, 13.8, 9.4)
+    float heightNoise = noise3D(
+        horizontal * 0.0058
+        + vec3(6.3, 17.4, 12.9)
     );
-
-    float lowerVariation = noise3D(
-        horizontal * 0.015
-        + vec3(8.2, 2.4, 16.7)
-    );
-
-    // Each formation has a different
-    // bottom height and total thickness.
 
     float localBottom =
-        148.0
-        + heightVariation * 48.0
-        + lowerVariation * 27.0;
+        155.0 + heightNoise * 55.0;
 
     float localTop =
-        300.0
-        + heightVariation * 92.0;
+        300.0 + heightNoise * 95.0;
 
     float height = (
         position.y - localBottom
@@ -218,21 +458,19 @@ float cloudDensityAt(vec3 position) {
         localTop - localBottom
     );
 
-    // Rounded cloud floor.
-
-    float underside =
-        (mediumCloud - 0.5) * 0.20
-        + (smallCloud - 0.5) * 0.10;
+    float irregularBottom =
+        (medium - 0.5) * 0.24
+        + (small - 0.5) * 0.13;
 
     float bottomProfile = smoothstep(
-        -0.055,
-        0.145,
-        height + underside
+        -0.065,
+        0.16,
+        height + irregularBottom
     );
 
     float topProfile =
         1.0 - smoothstep(
-            0.60,
+            0.58,
             1.0,
             height
         );
@@ -240,117 +478,80 @@ float cloudDensityAt(vec3 position) {
     float profile =
         bottomProfile * topProfile;
 
-    // Different-sized storm masses.
-
-    float body =
-        giantCloud * 0.34
-        + largeCloud * 0.30
-        + mediumCloud * 0.23
-        + smallCloud * 0.13;
-
-    float detail = 0.0;
-
-    if (CloudQuality >= 1) {
-
-        float fineCloud = noise3D(
-            p * 0.064
-            + vec3(12.1, 3.7, 8.4)
-        );
-
-        detail += (
-            fineCloud - 0.5
-        ) * 0.105;
-    }
-
-    if (CloudQuality >= 2) {
-
-        float microCloud = noise3D(
-            p * 0.135
-            + vec3(6.2, 17.3, 11.6)
-        );
-
-        detail += (
-            microCloud - 0.5
-        ) * 0.055;
-    }
-
-    body += detail;
+    float shape =
+        giant * 0.33
+        + large * 0.31
+        + medium * 0.23
+        + small * 0.13
+        + detail;
 
     float threshold = mix(
-        0.75,
-        0.24,
+        0.67,
+        0.26,
         CloudDensity
     );
 
-    float mainDensity = smoothstep(
-        threshold - 0.10,
-        threshold + 0.22,
-        body
+    float body = smoothstep(
+        threshold - 0.13,
+        threshold + 0.24,
+        shape
     );
-
-    // Continuous overcast storm layer.
 
     float overcast = smoothstep(
-        0.55,
-        0.95,
+        0.60,
+        1.0,
         CloudDensity
     );
 
-    float minimumDensity =
-        overcast
-        * (0.24 + giantCloud * 0.20);
-
-    mainDensity = max(
-        mainDensity,
-        minimumDensity
+    body = max(
+        body,
+        overcast * 0.32
     );
 
-    mainDensity *= profile;
+    body *= profile;
 
-    // =====================================
-    // LOWER HANGING CLOUD FRAGMENTS
-    // =====================================
+    // Small lower hanging clouds.
 
     float lowerHeight = (
-        position.y - 142.0
-    ) / 72.0;
+        position.y - 145.0
+    ) / 75.0;
 
     float lowerProfile =
         smoothstep(
             0.0,
-            0.25,
+            0.24,
             lowerHeight
         )
         * (1.0 - smoothstep(
-            0.43,
+            0.50,
             1.0,
             lowerHeight
         ));
 
-    float fragmentShape =
-        mediumCloud * 0.58
-        + smallCloud * 0.42;
-
-    float fragments = smoothstep(
-        0.46,
-        0.72,
-        fragmentShape
-    );
+    float fragments =
+        smoothstep(
+            0.45,
+            0.73,
+            medium * 0.55
+            + small * 0.45
+        );
 
     fragments *=
         lowerProfile
-        * CloudDensity
-        * 0.88;
+        * 0.78
+        * CloudDensity;
 
     float density = max(
-        mainDensity,
+        body,
         fragments
     );
 
+    density *= coverage;
+
     density *= mix(
-        0.70,
-        1.12,
-        smallCloud
+        0.72,
+        1.16,
+        small
     );
 
     return clamp(
@@ -377,236 +578,153 @@ float shadowDensity(vec3 position) {
     vec3 p = position + windOffset();
 
     float a = noise3D(
-        p * 0.0065
-        + vec3(17.4, 4.3, 11.8)
+        p * 0.0078
+        + vec3(14.7, 3.2, 9.1)
     );
 
     float b = noise3D(
-        p * 0.0145
-        + vec3(3.7, 18.2, 6.1)
+        p * 0.016
+        + vec3(21.4, 7.2, 15.6)
     );
-
-    float body = a * 0.60 + b * 0.40;
 
     float profile =
         smoothstep(
-            145.0,
-            210.0,
+            150.0,
+            220.0,
             position.y
         )
         * (1.0 - smoothstep(
             300.0,
-            400.0,
+            405.0,
             position.y
         ));
 
-    float threshold = mix(
-        0.74,
-        0.23,
-        CloudDensity
-    );
+    float shape =
+        a * 0.60 + b * 0.40;
 
-    float density = smoothstep(
-        threshold - 0.075,
-        threshold + 0.27,
-        body
-    );
-
-    return density * profile;
+    return smoothstep(
+        0.22,
+        0.68,
+        shape
+    ) * profile * CloudDensity;
 }
 
 // =========================================
-// SUNLIGHT SELF SHADOWING
+// MOONLIGHT SHADOWING
 // =========================================
 
-float sunlightShadow(vec3 position) {
+float moonlightShadow(vec3 position) {
 
-    vec3 direction = normalize(
-        SUN_DIRECTION
+    vec3 lightDirection = normalize(
+        vec3(-0.52, 0.84, 0.31)
     );
 
-    float opticalDepth = shadowDensity(
-        position + direction * 27.0
+    float shadow = shadowDensity(
+        position + lightDirection * 28.0
     );
 
     if (CloudQuality >= 1) {
 
-        opticalDepth += shadowDensity(
-            position + direction * 61.0
-        ) * 0.85;
+        shadow += shadowDensity(
+            position + lightDirection * 63.0
+        ) * 0.78;
     }
 
     if (CloudQuality >= 2) {
 
-        opticalDepth += shadowDensity(
-            position + direction * 105.0
-        ) * 0.55;
+        shadow += shadowDensity(
+            position + lightDirection * 110.0
+        ) * 0.52;
     }
 
     return exp(
-        -opticalDepth * 1.65
+        -shadow * 1.25
     );
 }
 
 // =========================================
-// MULTIPLE LIGHTNING SYSTEM
+// INDEPENDENT LIGHTNING REGIONS
 // =========================================
 
-struct StormFlash {
+float flashTiming(
+    vec2 cell,
+    out float eventID
+) {
 
-    vec3 position;
+    float seed = hash21(
+        cell + vec2(17.3, 5.1)
+    );
 
-    float strength;
+    float cycle = mix(
+        8.0,
+        20.0,
+        seed
+    );
 
-    float radius;
+    float offset = hash21(
+        cell + vec2(31.2, 19.7)
+    ) * cycle;
 
-    float seed;
-};
+    float clock = Time + offset;
 
-StormFlash flashes[MAX_LIGHTNING];
+    eventID = floor(
+        clock / cycle
+    );
 
-int activeSources() {
+    float delay = hash21(
+        cell + vec2(
+            eventID * 3.4,
+            eventID * 7.3
+        )
+    ) * (cycle - 3.0);
 
-    if (CloudQuality == 0) {
-        return 3;
+    float age =
+        mod(clock, cycle) - delay;
+
+    if (
+        age < 0.0 ||
+        age > 2.5
+    ) {
+
+        return 0.0;
     }
 
-    if (CloudQuality == 1) {
-        return 4;
-    }
+    float rise = smoothstep(
+        0.0,
+        0.12,
+        age
+    );
 
-    return 6;
-}
+    float mainFlash = exp(
+        -age * 4.1
+    );
 
-void prepareLightning() {
+    float afterGlow = exp(
+        -age * 1.55
+    ) * 0.36;
 
-    int count = activeSources();
+    float power = mix(
+        0.72,
+        1.20,
+        hash21(
+            cell + vec2(
+                eventID,
+                49.7
+            )
+        )
+    );
 
-    for (int i = 0; i < MAX_LIGHTNING; i++) {
-
-        flashes[i].strength = 0.0;
-
-        flashes[i].position = vec3(0.0);
-
-        flashes[i].radius = 100.0;
-
-        flashes[i].seed = 0.0;
-
-        if (Lightning == 0 || i >= count) {
-
-            continue;
-        }
-
-        float index = float(i);
-
-        // Independent timing for each region.
-
-        float cycle =
-            11.0 + randomValue(
-                index * 37.8 + 4.1
-            ) * 9.0;
-
-        float offset = randomValue(
-            index * 81.3 + 7.7
-        ) * cycle;
-
-        float localClock = Time + offset;
-
-        float eventID = floor(
-            localClock / cycle
-        );
-
-        float seed =
-            eventID * 17.4
-            + index * 154.2;
-
-        float delay = 1.0 + randomValue(
-            seed + 5.3
-        ) * (cycle - 4.0);
-
-        float t =
-            mod(localClock, cycle) - delay;
-
-        if (t < 0.0 || t > 2.5) {
-
-            continue;
-        }
-
-        // Smooth illumination and decay.
-
-        float onset = smoothstep(
-            0.0,
-            0.10,
-            t
-        );
-
-        float flash = exp(
-            -t * 4.3
-        );
-
-        float glow = exp(
-            -t * 1.65
-        ) * 0.36;
-
-        float power =
-            0.65 + randomValue(
-                seed + 19.3
-            ) * 0.55;
-
-        float intensity =
-            onset * (flash + glow) * power;
-
-        // Separate sky sectors.
-
-        float sector =
-            PI * 2.0 / float(count);
-
-        float angle =
-            sector * index
-            + sector * randomValue(
-                seed + 8.2
-            );
-
-        // Near and distant cloud flashes.
-
-        float radiusFromPlayer =
-            65.0 + randomValue(
-                seed + 17.5
-            ) * 400.0;
-
-        float sourceHeight =
-            195.0 + randomValue(
-                seed + 63.4
-            ) * 105.0;
-
-        flashes[i].position = vec3(
-
-            CameraPosition.x
-            + cos(angle) * radiusFromPlayer,
-
-            sourceHeight,
-
-            CameraPosition.z
-            + sin(angle) * radiusFromPlayer
-        );
-
-        flashes[i].strength = clamp(
-            intensity,
-            0.0,
-            1.0
-        );
-
-        flashes[i].radius =
-            85.0 + randomValue(
-                seed + 39.8
-            ) * 135.0;
-
-        flashes[i].seed = seed;
-    }
+    return clamp(
+        rise
+        * (mainFlash + afterGlow)
+        * power,
+        0.0,
+        1.0
+    );
 }
 
 // =========================================
-// LIGHTNING SHADOWS
+// LIGHTNING BLOCKING
 // =========================================
 
 float lightningVisibility(
@@ -624,7 +742,7 @@ float lightningVisibility(
         position + delta * 0.45
     );
 
-    float samples = 1.0;
+    float count = 1.0;
 
     if (CloudQuality >= 1) {
 
@@ -632,7 +750,7 @@ float lightningVisibility(
             position + delta * 0.75
         );
 
-        samples += 1.0;
+        count += 1.0;
     }
 
     if (CloudQuality >= 2) {
@@ -641,99 +759,105 @@ float lightningVisibility(
             position + delta * 0.20
         );
 
-        samples += 1.0;
+        count += 1.0;
     }
 
-    opticalDepth /= samples;
+    opticalDepth /= count;
 
     return exp(
         -opticalDepth
         * distanceToLight
-        * 0.010
+        * 0.011
     );
 }
 
 // =========================================
-// BRANCHING INTERNAL LIGHTNING
+// PROCEDURAL LIGHTNING BRANCHES
 // =========================================
 
 float boltNoise(float x, float seed) {
 
     float i = floor(x);
+
     float f = fract(x);
 
-    float a = hash21(
-        vec2(i, seed)
-    );
-
-    float b = hash21(
-        vec2(i + 1.0, seed)
-    );
-
-    return mix(a, b, f) - 0.5;
+    return mix(
+        hash21(vec2(i, seed)),
+        hash21(vec2(i + 1.0, seed)),
+        f
+    ) - 0.5;
 }
 
-float branchingBolt(
-    vec2 point,
+float boltShape(
+    vec3 delta,
     float seed
 ) {
 
     float angle =
-        randomValue(seed + 31.5)
-        * PI * 2.0;
+        seed * PI * 2.0;
 
     float c = cos(angle);
-
     float s = sin(angle);
 
-    point = mat2(
+    vec2 p = mat2(
         c, -s,
         s, c
-    ) * point;
+    ) * delta.xz;
 
-    float x = point.x;
+    float x = p.x;
 
-    float shape =
-        boltNoise(x * 0.044, seed) * 18.0
+    float path =
+        boltNoise(
+            x * 0.055,
+            seed * 71.0
+        ) * 17.0
+
         + boltNoise(
-            x * 0.115,
-            seed + 9.4
-        ) * 7.5
+            x * 0.15,
+            seed * 37.0
+        ) * 7.0
+
         + boltNoise(
-            x * 0.28,
-            seed + 4.1
+            x * 0.33,
+            seed * 15.0
         ) * 3.0;
 
-    float lengthMask =
+    float yPath =
+        boltNoise(
+            x * 0.07,
+            seed * 94.0
+        ) * 15.0;
+
+    float distanceToBolt = length(
+        vec2(
+            p.y - path,
+            delta.y - yPath
+        )
+    );
+
+    float mask =
         1.0 - smoothstep(
-            32.0,
-            78.0,
+            33.0,
+            68.0,
             abs(x)
         );
 
-    float mainDistance = abs(
-        point.y - shape
+    float core = exp(
+        -distanceToBolt * 0.54
     );
 
-    float core =
-        exp(-mainDistance * 0.68)
-        * lengthMask;
+    float halo = exp(
+        -distanceToBolt * 0.12
+    ) * 0.34;
 
-    float halo =
-        exp(-mainDistance * 0.14)
-        * lengthMask
-        * 0.24;
-
-    // Secondary branch.
-
-    float branchX = x - 6.0;
+    float branchX = x - 4.0;
 
     float branchPath =
-        shape
-        + branchX * 0.48
+        path
+        + branchX * 0.55
         + boltNoise(
-            x * 0.12,
-            seed + 27.2
+            x * 0.17,
+            seed * 53.0
         ) * 6.0;
 
     float branchMask =
@@ -743,156 +867,205 @@ float branchingBolt(
             branchX
         )
         * (1.0 - smoothstep(
-            25.0,
-            55.0,
+            20.0,
+            48.0,
             branchX
         ));
 
-    float branchDistance = abs(
-        point.y - branchPath
+    float branchDistance = length(
+        vec2(
+            p.y - branchPath,
+            delta.y - yPath
+        )
     );
 
     float branch =
-        exp(-branchDistance * 0.85)
+        exp(-branchDistance * 0.48)
         * branchMask
-        * 0.58;
+        * 0.65;
 
-    // Small opposite branch.
-
-    float otherX = -x - 8.0;
-
-    float otherPath =
-        shape
-        - otherX * 0.38
-        + boltNoise(
-            x * 0.18,
-            seed + 41.7
-        ) * 5.0;
-
-    float otherMask =
-        smoothstep(
-            0.0,
-            4.0,
-            otherX
-        )
-        * (1.0 - smoothstep(
-            18.0,
-            42.0,
-            otherX
-        ));
-
-    float otherBranch =
-        exp(
-            -abs(point.y - otherPath)
-            * 0.90
-        )
-        * otherMask
-        * 0.42;
-
-    return core
-        + halo
-        + branch
-        + otherBranch;
+    return (
+        core + halo
+    ) * mask + branch;
 }
 
 // =========================================
-// MULTIPLE CLOUD ILLUMINATION
+// DISTRIBUTED LIGHTNING
 // =========================================
 
-vec3 lightningLighting(vec3 position) {
+vec3 stormLightning(
+    vec3 position
+) {
 
     if (Lightning == 0) {
 
         return vec3(0.0);
     }
 
-    vec3 result = vec3(0.0);
+    vec3 wind = windOffset();
 
-    int count = activeSources();
+    vec2 stormPosition =
+        position.xz + wind.xz;
 
-    for (int i = 0; i < MAX_LIGHTNING; i++) {
+    vec2 grid =
+        stormPosition / STORM_CELL_SIZE;
 
-        if (i >= count) {
+    vec2 cell = floor(
+        grid
+    );
 
-            break;
-        }
+    vec2 local =
+        fract(grid);
 
-        float strength =
-            flashes[i].strength;
+    float eventID;
 
-        if (strength < 0.003) {
+    float strength = flashTiming(
+        cell,
+        eventID
+    );
 
-            continue;
-        }
+    if (strength < 0.004) {
 
-        vec3 delta =
-            position - flashes[i].position;
-
-        float distanceSquared =
-            dot(delta, delta);
-
-        float radius =
-            flashes[i].radius;
-
-        float radiusSquared =
-            radius * radius;
-
-        if (
-            distanceSquared
-            > radiusSquared * 8.0
-        ) {
-
-            continue;
-        }
-
-        float visibility =
-            lightningVisibility(
-                position,
-                flashes[i].position
-            );
-
-        float direct = exp(
-            -distanceSquared
-            / (radiusSquared * 0.58)
-        );
-
-        float scatter = exp(
-            -distanceSquared
-            / (radiusSquared * 2.7)
-        );
-
-        vec3 whiteLight = vec3(
-            0.87,
-            0.91,
-            1.0
-        );
-
-        vec3 blueLight = vec3(
-            0.48,
-            0.58,
-            0.82
-        );
-
-        result += whiteLight
-            * direct
-            * visibility
-            * strength
-            * 1.35;
-
-        result += blueLight
-            * scatter
-            * strength
-            * (0.17 + visibility * 0.42);
+        return vec3(0.0);
     }
 
-    return min(
-        result,
-        vec3(1.0)
+    vec2 eventSeed =
+        cell + vec2(
+            eventID * 5.3,
+            eventID * 11.7
+        );
+
+    // Each region has its own flash location.
+
+    vec2 randomCenter = vec2(
+        hash21(eventSeed + 12.4),
+        hash21(eventSeed + 34.8)
     );
+
+    randomCenter =
+        0.28 + randomCenter * 0.44;
+
+    vec2 sourceXZ =
+        (cell + randomCenter)
+        * STORM_CELL_SIZE
+        - wind.xz;
+
+    float sourceHeight = mix(
+        190.0,
+        270.0,
+        hash21(eventSeed + 48.1)
+    );
+
+    vec3 source = vec3(
+        sourceXZ.x,
+        sourceHeight,
+        sourceXZ.y
+    );
+
+    vec3 delta =
+        position - source;
+
+    float radius = mix(
+        60.0,
+        115.0,
+        hash21(eventSeed + 71.9)
+    );
+
+    float d2 = dot(
+        delta,
+        delta
+    );
+
+    float r2 = radius * radius;
+
+    if (d2 > r2 * 6.0) {
+
+        return vec3(0.0);
+    }
+
+    // Feather boundaries between storm cells.
+
+    vec2 edge = min(
+        local,
+        1.0 - local
+    );
+
+    float cellFade = smoothstep(
+        0.0,
+        0.16,
+        min(edge.x, edge.y)
+    );
+
+    float visibility = lightningVisibility(
+        position,
+        source
+    );
+
+    float directLight = exp(
+        -d2 / (r2 * 0.60)
+    );
+
+    float scattering = exp(
+        -d2 / (r2 * 2.1)
+    );
+
+    vec3 white = vec3(
+        0.96,
+        0.98,
+        1.0
+    );
+
+    vec3 blue = vec3(
+        0.64,
+        0.76,
+        1.0
+    );
+
+    vec3 lightningColor = mix(
+        white,
+        blue,
+        hash21(eventSeed + 83.7)
+    );
+
+    vec3 light =
+        lightningColor
+        * directLight
+        * visibility
+        * 1.65;
+
+    light += vec3(
+        0.53,
+        0.65,
+        0.92
+    ) * scattering
+      * (0.23 + visibility * 0.40);
+
+    // Internal branching streaks.
+
+    if (
+        strength > 0.13 &&
+        d2 < 6500.0
+    ) {
+
+        float bolt = boltShape(
+            delta,
+            hash21(eventSeed + 96.7)
+        );
+
+        light += vec3(
+            0.90,
+            0.95,
+            1.0
+        ) * bolt * 2.5;
+    }
+
+    return light
+        * strength
+        * cellFade;
 }
 
 // =========================================
-// STORM CLOUD COLORS
+// SILVER WHITE CLOUD LIGHTING
 // =========================================
 
 vec3 cloudLighting(
@@ -907,164 +1080,81 @@ vec3 cloudLighting(
         1.0
     );
 
-    float shadow = sunlightShadow(
+    float shadow = moonlightShadow(
         position
     );
 
-    vec3 deepBlack = vec3(
-        0.021,
-        0.026,
-        0.034
+    vec3 darkGray = vec3(
+        0.105,
+        0.120,
+        0.155
     );
 
-    vec3 charcoal = vec3(
-        0.090,
-        0.103,
-        0.120
-    );
-
-    vec3 stormGray = vec3(
-        0.235,
-        0.252,
-        0.280
+    vec3 mediumGray = vec3(
+        0.285,
+        0.315,
+        0.365
     );
 
     vec3 silver = vec3(
-        0.51,
-        0.54,
-        0.59
+        0.53,
+        0.57,
+        0.64
     );
+
+    vec3 moonWhite = vec3(
+        0.78,
+        0.82,
+        0.89
+    );
+
+    // Soft moonlit ambient lighting.
 
     vec3 color = mix(
-        deepBlack,
-        charcoal,
-        0.25 + height * 0.65
+        darkGray,
+        mediumGray,
+        0.42 + height * 0.50
     );
-
-    color = mix(
-        color,
-        stormGray,
-        shadow * 0.71
-    );
-
-    float highlight =
-        shadow
-        * (1.0 - density)
-        * 0.82;
 
     color = mix(
         color,
         silver,
-        highlight
+        shadow * 0.82
     );
 
+    float highlights =
+        shadow
+        * (1.0 - density * 0.78);
+
+    color = mix(
+        color,
+        moonWhite,
+        highlights * 0.74
+    );
+
+    // Darker dense cloud interiors.
+
     color *= mix(
-        1.16,
-        0.69,
+        1.12,
+        0.72,
         density
     );
 
-    color += lightningLighting(
+    // Multiple independent lightning cells.
+
+    color += stormLightning(
         position
     );
 
     return clamp(
         color,
-        vec3(0.012),
+        vec3(0.025),
         vec3(1.0)
     );
 }
 
 // =========================================
-// VISIBLE INTERNAL LIGHTNING STREAKS
-// =========================================
-
-vec3 visibleLightning(
-    vec3 origin,
-    vec3 ray,
-    float opacity
-) {
-
-    if (
-        Lightning == 0 ||
-        opacity < 0.10 ||
-        ray.y <= 0.015
-    ) {
-
-        return vec3(0.0);
-    }
-
-    vec3 result = vec3(0.0);
-
-    int count = activeSources();
-
-    for (int i = 0; i < MAX_LIGHTNING; i++) {
-
-        if (i >= count) {
-
-            break;
-        }
-
-        float strength =
-            flashes[i].strength;
-
-        if (strength < 0.055) {
-
-            continue;
-        }
-
-        vec3 source =
-            flashes[i].position;
-
-        float distanceAlongRay =
-            (source.y - origin.y)
-            / ray.y;
-
-        if (
-            distanceAlongRay <= 0.0 ||
-            distanceAlongRay > MAX_DISTANCE
-        ) {
-
-            continue;
-        }
-
-        vec3 projected =
-            origin + ray * distanceAlongRay;
-
-        vec2 delta =
-            projected.xz - source.xz;
-
-        if (dot(delta, delta) > 10000.0) {
-
-            continue;
-        }
-
-        float bolt = branchingBolt(
-            delta,
-            flashes[i].seed
-        );
-
-        float cloudMask = smoothstep(
-            0.10,
-            0.80,
-            opacity
-        );
-
-        result += vec3(
-            0.79,
-            0.88,
-            1.0
-        ) * bolt
-          * strength
-          * cloudMask
-          * 0.65;
-    }
-
-    return result;
-}
-
-// =========================================
-// MAIN VOLUMETRIC RENDERING
+// MAIN RAY MARCHING
 // =========================================
 
 void main() {
@@ -1075,12 +1165,21 @@ void main() {
 
     vec3 origin = CameraPosition;
 
+    // Dark sky and stars behind the clouds.
+
+    vec3 skyColor =
+        midnightSky(ray)
+        + renderStars(ray);
+
     if (
         origin.y < CLOUD_BOTTOM &&
         ray.y <= 0.001
     ) {
 
-        fragColor = vec4(0.0);
+        fragColor = vec4(
+            skyColor,
+            1.0
+        );
 
         return;
     }
@@ -1090,7 +1189,10 @@ void main() {
         ray.y >= -0.001
     ) {
 
-        fragColor = vec4(0.0);
+        fragColor = vec4(
+            skyColor,
+            1.0
+        );
 
         return;
     }
@@ -1124,12 +1226,13 @@ void main() {
 
     if (endDistance <= startDistance) {
 
-        fragColor = vec4(0.0);
+        fragColor = vec4(
+            skyColor,
+            1.0
+        );
 
         return;
     }
-
-    prepareLightning();
 
     int steps =
         CloudQuality == 0 ? 12 :
@@ -1140,13 +1243,14 @@ void main() {
     ) / float(steps);
 
     float distanceAlongRay =
-        startDistance + stepSize * 0.5;
+        startDistance
+        + stepSize * 0.5;
 
     float transmission = 1.0;
 
     vec3 accumulated = vec3(0.0);
 
-    // Front-to-back volumetric integration.
+    // Volumetric cloud integration.
 
     for (int i = 0; i < 32; i++) {
 
@@ -1161,7 +1265,8 @@ void main() {
         }
 
         vec3 position =
-            origin + ray * distanceAlongRay;
+            origin
+            + ray * distanceAlongRay;
 
         float density = cloudDensityAt(
             position
@@ -1171,7 +1276,7 @@ void main() {
 
             float opacity =
                 1.0 - exp(
-                    -density * stepSize * 0.059
+                    -density * stepSize * 0.048
                 );
 
             vec3 color = cloudLighting(
@@ -1179,16 +1284,24 @@ void main() {
                 density
             );
 
+            // Dark atmospheric distance.
+
             float fog = smoothstep(
-                520.0,
-                2700.0,
+                500.0,
+                2800.0,
                 distanceAlongRay
+            );
+
+            vec3 distantCloud = vec3(
+                0.095,
+                0.115,
+                0.155
             );
 
             color = mix(
                 color,
-                vec3(0.19, 0.205, 0.235),
-                fog * 0.70
+                distantCloud,
+                fog * 0.74
             );
 
             accumulated +=
@@ -1203,17 +1316,6 @@ void main() {
         distanceAlongRay += stepSize;
     }
 
-    float alpha =
-        1.0 - transmission;
-
-    // Visible cloud-to-cloud streaks.
-
-    accumulated += visibleLightning(
-        origin,
-        ray,
-        alpha
-    ) * alpha;
-
     float horizonFade =
         1.0 - smoothstep(
             2300.0,
@@ -1221,13 +1323,22 @@ void main() {
             startDistance
         );
 
-    accumulated = min(
-        accumulated,
-        vec3(alpha)
+    vec3 finalColor =
+        accumulated
+        + skyColor * transmission;
+
+    finalColor = mix(
+        skyColor,
+        finalColor,
+        horizonFade
     );
 
     fragColor = vec4(
-        accumulated * horizonFade,
-        alpha * horizonFade
+        clamp(
+            finalColor,
+            vec3(0.0),
+            vec3(1.0)
+        ),
+        1.0
     );
 }
