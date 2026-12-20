@@ -1,7 +1,9 @@
 package com.monoglow;
 
 import net.minecraft.client.gui.GuiGraphics;
+
 import net.minecraft.client.gui.components.Button;
+
 import net.minecraft.client.gui.screens.Screen;
 
 import net.minecraft.network.chat.Component;
@@ -11,8 +13,15 @@ public class MonoGlowScreen extends Screen {
     private int centerX;
     private int centerY;
 
+    private int startY;
+    private int rowHeight;
+    private int buttonHeight;
+
     public MonoGlowScreen() {
-        super(Component.literal("MonoGlow"));
+
+        super(
+            Component.literal("MonoGlow")
+        );
     }
 
     private String status(boolean value) {
@@ -21,25 +30,36 @@ public class MonoGlowScreen extends Screen {
     }
 
     private void addSetting(
-            int x,
-            int y,
-            int w,
-            String label,
-            Runnable action
+        int x,
+        int y,
+        int w,
+        String label,
+        Runnable action
     ) {
 
         addRenderableWidget(
-                Button.builder(
-                        Component.literal(label),
-                        button -> {
 
-                            action.run();
+            Button.builder(
 
-                            MonoGlowConfig.save();
+                Component.literal(label),
 
-                            rebuildWidgets();
-                        }
-                ).bounds(x, y, w, 20).build()
+                button -> {
+
+                    action.run();
+
+                    MonoGlowConfig.save();
+
+                    rebuildWidgets();
+                }
+
+            ).bounds(
+
+                x,
+                y,
+                w,
+                buttonHeight
+
+            ).build()
         );
     }
 
@@ -49,159 +69,272 @@ public class MonoGlowScreen extends Screen {
         centerX = width / 2;
         centerY = height / 2;
 
-        MonoGlowConfig c = MonoGlowConfig.INSTANCE;
+        MonoGlowConfig c =
+            MonoGlowConfig.INSTANCE;
 
         int left = centerX - 120;
+
         int right = centerX + 2;
 
-        int y = centerY - 60;
+        buttonHeight =
+            height < 230 ? 16 : 20;
+
+        rowHeight = buttonHeight + 3;
+
+        int totalHeight =
+            rowHeight * 7 + 36;
+
+        startY =
+            (height - totalHeight) / 2 + 36;
+
+        int y = startY;
+
+        // =================================
+        // ROW 1 - ITEM OUTLINE
+        // =================================
 
         addSetting(
-                left, y, 118,
-                "Outline: " + status(c.enabled),
-                () -> c.enabled = !c.enabled
+            left,
+            y,
+            118,
+            "Outline: " + status(c.enabled),
+
+            () -> c.enabled = !c.enabled
         );
 
         addSetting(
-                right, y, 118,
-                "Glow: " + status(c.softGlow),
-                () -> c.softGlow = !c.softGlow
+            right,
+            y,
+            118,
+            "Soft Glow: " + status(c.softGlow),
+
+            () -> c.softGlow = !c.softGlow
+        );
+
+        // =================================
+        // ROW 2 - HAND VISIBILITY
+        // =================================
+
+        addSetting(
+            left,
+            y + rowHeight,
+            118,
+            "Hide Hands: " + status(c.hideHands),
+
+            () -> c.hideHands = !c.hideHands
         );
 
         addSetting(
-                left, y + 23, 118,
-                "Hide Hands: " + status(c.hideHands),
-                () -> c.hideHands = !c.hideHands
+            right,
+            y + rowHeight,
+            118,
+            "Empty Hand: "
+                + status(c.showEmptyHand),
+
+            () -> c.showEmptyHand =
+                !c.showEmptyHand
+        );
+
+        // =================================
+        // ROW 3 - HAND SELECTION
+        // =================================
+
+        addSetting(
+            left,
+            y + rowHeight * 2,
+            118,
+            "Main Hand: " + status(c.mainHand),
+
+            () -> c.mainHand = !c.mainHand
         );
 
         addSetting(
-                right, y + 23, 118,
-                "Empty Hand: " + status(c.showEmptyHand),
-                () -> c.showEmptyHand = !c.showEmptyHand
+            right,
+            y + rowHeight * 2,
+            118,
+            "Offhand: " + status(c.offHand),
+
+            () -> c.offHand = !c.offHand
+        );
+
+        // =================================
+        // ROW 4 - ANIMATION
+        // =================================
+
+        addSetting(
+            left,
+            y + rowHeight * 3,
+            240,
+            "<   " + c.getAnimationName() + "   >",
+
+            c::nextAnimation
+        );
+
+        // =================================
+        // ROW 5 - THICKNESS AND SPEED
+        // =================================
+
+        addSetting(
+            left,
+            y + rowHeight * 4,
+            118,
+            "Thickness: " + c.thickness + "px",
+
+            () -> c.thickness =
+                c.thickness % 6 + 1
         );
 
         addSetting(
-                left, y + 46, 118,
-                "Main Hand: " + status(c.mainHand),
-                () -> c.mainHand = !c.mainHand
+            right,
+            y + rowHeight * 4,
+            118,
+            "Speed: " + c.speed + "%",
+
+            () -> c.speed =
+                (c.speed + 10) % 110
+        );
+
+        // =================================
+        // ROW 6 - GLOW AND CLOUDS
+        // =================================
+
+        addSetting(
+            left,
+            y + rowHeight * 5,
+            118,
+            "Glow: " + c.glowIntensity + "%",
+
+            () -> c.glowIntensity =
+                (c.glowIntensity + 5) % 105
         );
 
         addSetting(
-                right, y + 46, 118,
-                "Offhand: " + status(c.offHand),
-                () -> c.offHand = !c.offHand
+            right,
+            y + rowHeight * 5,
+            118,
+            "Clouds: " + status(c.stormClouds),
+
+            () -> c.stormClouds =
+                !c.stormClouds
         );
 
-        addSetting(
-                left, y + 69, 240,
-                "<   " + c.getAnimationName() + "   >",
-                c::nextAnimation
-        );
+        // =================================
+        // ROW 7 - RESET AND SAVE
+        // =================================
 
         addSetting(
-                left, y + 92, 118,
-                "Thickness: " + c.thickness + "px",
-                () -> c.thickness = c.thickness % 6 + 1
-        );
+            left,
+            y + rowHeight * 6,
+            118,
+            "Reset",
 
-        addSetting(
-                right, y + 92, 118,
-                "Speed: " + c.speed + "%",
-                () -> c.speed = (c.speed + 10) % 110
-        );
-
-        addSetting(
-                left, y + 115, 118,
-                "Glow: " + c.glowIntensity + "%",
-                () -> c.glowIntensity =
-                        (c.glowIntensity + 5) % 105
-        );
-
-        addSetting(
-                right, y + 115, 118,
-                "Reset",
-                MonoGlowConfig::reset
+            MonoGlowConfig::reset
         );
 
         addRenderableWidget(
-                Button.builder(
-                        Component.literal("Save & Close"),
-                        button -> onClose()
-                ).bounds(
-                        left,
-                        y + 138,
-                        240,
-                        20
-                ).build()
+
+            Button.builder(
+
+                Component.literal(
+                    "Save & Close"
+                ),
+
+                button -> onClose()
+
+            ).bounds(
+
+                right,
+                y + rowHeight * 6,
+                118,
+                buttonHeight
+
+            ).build()
         );
     }
 
-    private void drawPreview(GuiGraphics graphics) {
+    // =====================================
+    // MONOCHROME ANIMATION PREVIEW
+    // =====================================
 
-        MonoGlowConfig c = MonoGlowConfig.INSTANCE;
+    private void drawPreview(
+        GuiGraphics graphics
+    ) {
 
-        int startX = centerX - 120;
-        int y = centerY - 71;
+        MonoGlowConfig c =
+            MonoGlowConfig.INSTANCE;
 
         if (!c.enabled) {
             return;
         }
 
-        for (int i = 0; i < 240; i++) {
+        int startX = centerX - 120;
+
+        int y = startY - 10;
+
+        for (int i = 0; i < 240; i += 2) {
 
             float position = i / 240.0f;
 
             int color =
-                    MonoGlowAnimation.getColor(position);
-
-            int glow =
-                    MonoGlowAnimation.getGlowColor(position);
+                MonoGlowAnimation.getColor(
+                    position
+                );
 
             if (c.softGlow) {
 
+                int glow =
+                    MonoGlowAnimation.getGlowColor(
+                        position
+                    );
+
                 graphics.fill(
-                        startX + i,
-                        y - 2,
-                        startX + i + 1,
-                        y + c.thickness + 2,
-                        glow
+                    startX + i,
+                    y - 2,
+                    startX + i + 2,
+                    y + 4,
+                    glow
                 );
             }
 
             graphics.fill(
-                    startX + i,
-                    y,
-                    startX + i + 1,
-                    y + c.thickness,
-                    color
+                startX + i,
+                y,
+                startX + i + 2,
+                y + 2,
+                color
             );
         }
     }
 
     @Override
     public void render(
-            GuiGraphics graphics,
-            int mouseX,
-            int mouseY,
-            float delta
+        GuiGraphics graphics,
+        int mouseX,
+        int mouseY,
+        float delta
     ) {
 
-        super.render(graphics, mouseX, mouseY, delta);
-
-        graphics.drawCenteredString(
-                font,
-                "M O N O G L O W",
-                centerX,
-                centerY - 100,
-                0xFFFFFFFF
+        super.render(
+            graphics,
+            mouseX,
+            mouseY,
+            delta
         );
 
         graphics.drawCenteredString(
-                font,
-                "PREMIUM  /  v1.1.0",
-                centerX,
-                centerY - 87,
-                0xFFAAAAAA
+            font,
+            "M O N O G L O W",
+            centerX,
+            startY - 35,
+            0xFFFFFFFF
+        );
+
+        graphics.drawCenteredString(
+            font,
+            "PREMIUM EDITION",
+            centerX,
+            startY - 23,
+            0xFFAAAAAA
         );
 
         drawPreview(graphics);
