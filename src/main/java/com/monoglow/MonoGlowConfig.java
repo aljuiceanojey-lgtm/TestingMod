@@ -15,21 +15,19 @@ import java.nio.file.Path;
 public class MonoGlowConfig {
 
     private static final Gson GSON =
-            new GsonBuilder()
-                    .setPrettyPrinting()
-                    .create();
+        new GsonBuilder()
+            .setPrettyPrinting()
+            .create();
 
     private static final Path FILE =
-            FabricLoader.getInstance()
-                    .getConfigDir()
-                    .resolve("monoglow.json");
+        FabricLoader.getInstance()
+            .getConfigDir()
+            .resolve("monoglow.json");
 
     public static MonoGlowConfig INSTANCE =
-            new MonoGlowConfig();
+        new MonoGlowConfig();
 
-    // =====================================
-    // ITEM OUTLINE
-    // =====================================
+    // ITEM SETTINGS
 
     public boolean enabled = true;
 
@@ -55,51 +53,47 @@ public class MonoGlowConfig {
 
     public int animationMode = 0;
 
-    // =====================================
-    // STORM CLOUDS
-    // =====================================
+    // STORM CLOUD SETTINGS
 
     public boolean stormClouds = true;
 
     public boolean cloudLightning = true;
 
-    public int cloudDensity = 85;
+    public int cloudDensity = 100;
 
-    public int cloudSpeed = 35;
+    public int cloudSpeed = 15;
 
     public int cloudQuality = 1;
 
-    // =====================================
+    // NIGHT VISION
+
+    public boolean nightVision = true;
+
     // ANIMATION MODES
-    // =====================================
 
     public static final String[] MODES = {
 
-            "Rotating Wave",
+        "Rotating Wave",
 
-            "Breathing",
+        "Breathing",
 
-            "Electric",
+        "Electric",
 
-            "Static White",
+        "Static White",
 
-            "Static Black",
+        "Static Black",
 
-            "Gradient"
+        "Gradient"
     };
 
     public static final String[] CLOUD_QUALITY_NAMES = {
 
-            "Performance",
+        "Performance",
 
-            "Balanced",
+        "Balanced",
 
-            "High"
+        "High"
     };
-
-    // =====================================
-    // LOAD CONFIG
-    // =====================================
 
     public static void load() {
 
@@ -110,14 +104,16 @@ public class MonoGlowConfig {
             return;
         }
 
-        try (Reader reader =
-                     Files.newBufferedReader(FILE)) {
+        try (
+            Reader reader =
+                Files.newBufferedReader(FILE)
+        ) {
 
             MonoGlowConfig config =
-                    GSON.fromJson(
-                            reader,
-                            MonoGlowConfig.class
-                    );
+                GSON.fromJson(
+                    reader,
+                    MonoGlowConfig.class
+                );
 
             if (config != null) {
 
@@ -129,64 +125,56 @@ public class MonoGlowConfig {
         } catch (Exception e) {
 
             MonoGlowClient.LOGGER.error(
-                    "Failed to load MonoGlow settings",
-                    e
+                "Failed to load settings",
+                e
             );
         }
     }
 
-    // =====================================
-    // VALIDATE SETTINGS
-    // =====================================
-
     public void validate() {
 
         thickness = Math.clamp(
-                thickness,
-                1,
-                6
+            thickness,
+            1,
+            6
         );
 
         speed = Math.clamp(
-                speed,
-                0,
-                100
+            speed,
+            0,
+            100
         );
 
         glowIntensity = Math.clamp(
-                glowIntensity,
-                0,
-                100
+            glowIntensity,
+            0,
+            100
         );
 
         animationMode = Math.clamp(
-                animationMode,
-                0,
-                MODES.length - 1
+            animationMode,
+            0,
+            MODES.length - 1
         );
 
         cloudDensity = Math.clamp(
-                cloudDensity,
-                0,
-                100
+            cloudDensity,
+            0,
+            100
         );
 
         cloudSpeed = Math.clamp(
-                cloudSpeed,
-                0,
-                100
+            cloudSpeed,
+            0,
+            100
         );
 
         cloudQuality = Math.clamp(
-                cloudQuality,
-                0,
-                2
+            cloudQuality,
+            0,
+            2
         );
     }
-
-    // =====================================
-    // SAVE CONFIG
-    // =====================================
 
     public static void save() {
 
@@ -195,30 +183,28 @@ public class MonoGlowConfig {
         try {
 
             Files.createDirectories(
-                    FILE.getParent()
+                FILE.getParent()
             );
 
-            try (Writer writer =
-                         Files.newBufferedWriter(FILE)) {
+            try (
+                Writer writer =
+                    Files.newBufferedWriter(FILE)
+            ) {
 
                 GSON.toJson(
-                        INSTANCE,
-                        writer
+                    INSTANCE,
+                    writer
                 );
             }
 
         } catch (IOException e) {
 
             MonoGlowClient.LOGGER.error(
-                    "Failed to save MonoGlow settings",
-                    e
+                "Failed to save settings",
+                e
             );
         }
     }
-
-    // =====================================
-    // RESET SETTINGS
-    // =====================================
 
     public static void reset() {
 
@@ -227,15 +213,11 @@ public class MonoGlowConfig {
         save();
     }
 
-    // =====================================
-    // ITEM ANIMATION
-    // =====================================
-
     public void nextAnimation() {
 
         animationMode =
-                (animationMode + 1)
-                        % MODES.length;
+            (animationMode + 1)
+            % MODES.length;
     }
 
     public String getAnimationName() {
@@ -243,21 +225,17 @@ public class MonoGlowConfig {
         return MODES[animationMode];
     }
 
-    // =====================================
-    // CLOUD QUALITY
-    // =====================================
-
     public void nextCloudQuality() {
 
         cloudQuality =
-                (cloudQuality + 1)
-                        % CLOUD_QUALITY_NAMES.length;
+            (cloudQuality + 1)
+            % CLOUD_QUALITY_NAMES.length;
     }
 
     public String getCloudQualityName() {
 
         return CLOUD_QUALITY_NAMES[
-                cloudQuality
+            cloudQuality
         ];
     }
 }
